@@ -1,0 +1,6 @@
+{
+  "name": "FiveMin — Behavioral Activation",
+  "description": "Offline-first Behavioral Activation PWA with the 5-Minute Rule, Accomplishment & Pleasure tracking, daily mood, built-in timer, and local JSON backups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

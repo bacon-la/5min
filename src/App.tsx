@@ -1,0 +1,281 @@
+import React, { useEffect, useState } from 'react';
+import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Plus } from 'lucide-react';
+import { BackupBanner } from './components/BackupBanner';
+import { BackupView } from './components/BackupView';
+import { CalendarView } from './components/CalendarView';
+import { ListsView } from './components/ListsView';
+import { ManualLogModal, ManualLogPreset } from './components/ManualLogModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { StatsView } from './components/StatsView';
+import { TimerOverlay } from './components/TimerOverlay';
+import { useAppStore } from './hooks/useAppStore';
+import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD } from './types';
+import { getTodayKey } from './utils/dates';
+
+const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'home', label: 'Calendar', icon: CalendarDays },
+  { id: 'lists', label: 'Lists', icon: ListChecks },
+  { id: 'stats', label: 'Stats', icon: BarChart3 },
+  { id: 'backup', label: 'Backup', icon: HardDriveDownload },
+];
+
+export default function App() {
+  const {
+    data,
+    daySummaries,
+    backupStatus,
+    activeTimer,
+    addListItem,
+    updateListItem,
+    deleteListItem,
+    addLog,
+    deleteLog,
+    setDayMood,
+    updateSettings,
+    startTimer,
+    togglePauseTimer,
+    updateActiveTimer,
+    cancelTimer,
+    exportJson,
+    importJson,
+  } = useAppStore();
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [manualLogOpen, setManualLogOpen] = useState(false);
+  const [manualLogPreset, setManualLogPreset] = useState<ManualLogPreset | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const openManualLog = (preset: ManualLogPreset) => {
+    setManualLogPreset(preset);
+    setManualLogOpen(true);
+  };
+
+  const handleSaveLog = (input: {
+    date: string;
+    category: Category;
+    title: string;
+    minutes: number;
+    difficulty: Difficulty;
+    sourceItemId?: string;
+  }) => {
+    const prevDay = daySummaries[input.date];
+    const prevMins =
+      input.category === 'accomplishment'
+        ? prevDay?.accomplishmentMinutes ?? 0
+        : prevDay?.pleasureMinutes ?? 0;
+
+    addLog(input);
+
+    const newTotal = prevMins + input.minutes;
+    const justEarned = prevMins < FIVE_MINUTE_THRESHOLD && newTotal >= FIVE_MINUTE_THRESHOLD;
+    const label = input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure';
+
+    setToast(
+      justEarned
+        ? `Logged ${input.minutes}m · ${label} 5-minute checkmark earned!`
+        : `Logged ${input.minutes}m of ${label}.`
+    );
+  };
+
+  const handleStopAndSaveTimer = (minutes: number, difficulty: Difficulty) => {
+    if (!activeTimer) return;
+    handleSaveLog({
+      date: getTodayKey(),
+      category: activeTimer.category,
+      title: activeTimer.title,
+      minutes,
+      difficulty,
+      sourceItemId: activeTimer.sourceItemId,
+    });
+    cancelTimer();
+  };
+
+  const handleDownloadBackup = () => {
+    const filename = exportJson();
+    setToast(`Backup saved as ${filename}`);
+  };
+
+  return (
+    <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col">
+      {/* Top App Bar — clean 3-zone contract on desktop, compact 56px on mobile */}
+      <header className="sticky top-0 z-30 h-14 bg-[#12161b]/92 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand wordmark */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className="font-mono text-lg font-bold tracking-tight text-[#f2f4f7] whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-2.5"
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}icon.svg`}
+              alt=""
+              aria-hidden="true"
+              className="w-7 h-7 rounded-lg shrink-0"
+            />
+            <span>FiveMin</span>
+          </button>
+
+          {/* Zone 2: Desktop single-line text navigation */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`min-h-[44px] px-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'border-[#3d88ba] text-[#f2f4f7]'
+                      : 'border-transparent text-[#9aa6b5] hover:text-[#f2f4f7]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Primary quick action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="compact" />
+            </div>
+            <button
+              type="button"
+              onClick={() => openManualLog({ category: 'accomplishment', date: getTodayKey() })}
+              className="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-[#3d88ba] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#4996ca] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Quick Log</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Container */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28 lg:pb-12">
+        <OfflineIndicator />
+
+        {backupStatus.needsBackup && (
+          <BackupBanner
+            logsSinceExport={backupStatus.logsSinceExport}
+            daysSinceExport={backupStatus.daysSinceExport}
+            dueByCount={backupStatus.dueByCount}
+            dueByDays={backupStatus.dueByDays}
+            onDownloadNow={handleDownloadBackup}
+          />
+        )}
+
+        {activeTab === 'home' && (
+          <CalendarView
+            daySummaries={daySummaries}
+            showMoodOnCalendar={data.settings.showMoodOnCalendar}
+            onToggleShowMood={(next) => updateSettings({ showMoodOnCalendar: next })}
+            onSetMood={setDayMood}
+            onDeleteLog={deleteLog}
+            onQuickLogForDate={(dateKey, defaultCategory) =>
+              openManualLog({
+                category: defaultCategory ?? 'accomplishment',
+                date: dateKey,
+              })
+            }
+          />
+        )}
+
+        {activeTab === 'lists' && (
+          <ListsView
+            tasks={data.tasks}
+            pleasureItems={data.pleasureItems}
+            onAddItem={addListItem}
+            onUpdateItem={updateListItem}
+            onDeleteItem={deleteListItem}
+            onStartTimer={startTimer}
+            onOpenManualLog={(preset) => openManualLog({ ...preset, date: getTodayKey() })}
+          />
+        )}
+
+        {activeTab === 'stats' && (
+          <StatsView logs={data.logs} moods={data.moods} daySummaries={daySummaries} />
+        )}
+
+        {activeTab === 'backup' && (
+          <BackupView
+            data={data}
+            backupStatus={backupStatus}
+            onExportJson={handleDownloadBackup}
+            onImportJson={importJson}
+            onUpdateSettings={updateSettings}
+          />
+        )}
+      </main>
+
+      {/* Mobile Fixed Bottom Tab Bar (< lg) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#192028]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
+      >
+        <div className="grid grid-cols-4 h-16">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  isActive ? 'text-[#3d88ba]' : 'text-[#8492a3] hover:text-[#d9e0e8]'
+                }`}
+              >
+                <Icon className="w-[22px] h-[22px]" aria-hidden="true" />
+                <span className="mt-1 text-[11px] font-medium tracking-tight leading-none">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Manual / One-Off Log Modal */}
+      <ManualLogModal
+        open={manualLogOpen}
+        preset={manualLogPreset}
+        onClose={() => setManualLogOpen(false)}
+        onSaveLog={handleSaveLog}
+        onStartTimerInstead={startTimer}
+      />
+
+      {/* Active Built-In 5-Minute Timer Overlay */}
+      <TimerOverlay
+        timer={activeTimer}
+        soundEnabled={data.settings.timerSoundEnabled}
+        onToggleSound={() => updateSettings({ timerSoundEnabled: !data.settings.timerSoundEnabled })}
+        onTogglePause={togglePauseTimer}
+        onUpdateTimer={updateActiveTimer}
+        onCancel={cancelTimer}
+        onStopAndSave={handleStopAndSaveTimer}
+      />
+
+      {/* Non-blocking Confirmation Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] rounded-xl bg-[#212a34] border border-white/[0.14] px-4 py-2.5 text-sm font-medium text-[#f2f4f7] shadow-xl text-center"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

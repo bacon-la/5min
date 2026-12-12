@@ -1,0 +1,231 @@
+import React from 'react';
+import { Check, Plus, Trash2, X } from 'lucide-react';
+import { DaySummary } from '../hooks/useAppStore';
+import { Category, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
+import { formatFullDate, formatTimeShort } from '../utils/dates';
+import { MoodSelector } from './MoodSelector';
+
+interface DayDetailContentProps {
+  dateKey: string;
+  summary?: DaySummary;
+  onSetMood: (dateKey: string, mood: MoodScore | null) => void;
+  onDeleteLog: (logId: string) => void;
+  onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
+  onClose?: () => void;
+}
+
+export const DayDetailContent: React.FC<DayDetailContentProps> = ({
+  dateKey,
+  summary,
+  onSetMood,
+  onDeleteLog,
+  onQuickLogForDate,
+  onClose,
+}) => {
+  const accMins = summary?.accomplishmentMinutes ?? 0;
+  const pleMins = summary?.pleasureMinutes ?? 0;
+  const accEarned = summary?.hasAccomplishmentCheck ?? false;
+  const pleEarned = summary?.hasPleasureCheck ?? false;
+  const logs = summary?.logs ?? [];
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.08]">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-[#f2f4f7] leading-snug">
+            {formatFullDate(dateKey)}
+          </h2>
+          <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
+            {logs.length} {logs.length === 1 ? 'activity' : 'activities'} · {accMins + pleMins} min total
+          </p>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close day details"
+            className="min-h-[44px] min-w-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      {/* Scrollable body */}
+      <div className="flex-1 overflow-y-auto py-4 space-y-6">
+        {/* 5-Minute Rule Status Summary */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#d68563]">Accomplishment</span>
+              <span
+                aria-label={accEarned ? 'Accomplishment checkmark earned' : 'Accomplishment checkmark not earned yet'}
+                className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                  accEarned
+                    ? 'bg-[#d68563] text-[#12161b]'
+                    : 'border border-[#d68563]/45 text-[#d68563]/40'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
+              {accMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
+            </p>
+            <p className="mt-1 text-xs text-[#9aa6b5]">
+              {accEarned
+                ? '5-min checkmark earned'
+                : `${Math.max(1, FIVE_MINUTE_THRESHOLD - accMins)} min to checkmark`}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#95c2a0]">Pleasure</span>
+              <span
+                aria-label={pleEarned ? 'Pleasure checkmark earned' : 'Pleasure checkmark not earned yet'}
+                className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                  pleEarned
+                    ? 'bg-[#95c2a0] text-[#12161b]'
+                    : 'border border-[#95c2a0]/45 text-[#95c2a0]/40'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
+              {pleMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
+            </p>
+            <p className="mt-1 text-xs text-[#9aa6b5]">
+              {pleEarned
+                ? '5-min checkmark earned'
+                : `${Math.max(1, FIVE_MINUTE_THRESHOLD - pleMins)} min to checkmark`}
+            </p>
+          </div>
+        </div>
+
+        {/* Daily Mood */}
+        <MoodSelector
+          label="Daily Mood"
+          value={summary?.mood}
+          onChange={(mood) => onSetMood(dateKey, mood)}
+        />
+
+        {/* Activity Log List */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-[#f2f4f7]">Logged Activities</h3>
+            <span className="text-xs text-[#8492a3] tabular-nums">{logs.length} total</span>
+          </div>
+
+          {logs.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/[0.1] px-4 py-6 text-center">
+              <p className="text-sm text-[#9aa6b5]">No activities logged for this day yet.</p>
+              <p className="mt-1 text-xs text-[#6e7b8b]">
+                Log just 5 minutes of Accomplishment or Pleasure to earn a checkmark.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-white/[0.07] border-t border-b border-white/[0.07]">
+              {logs.map((log) => {
+                const isAcc = log.category === 'accomplishment';
+                return (
+                  <li key={log.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                          isAcc
+                            ? 'bg-[#d68563]/18 text-[#d68563]'
+                            : 'bg-[#95c2a0]/18 text-[#95c2a0]'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#f2f4f7] break-words">
+                          {log.title}
+                        </p>
+                        <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
+                          <span className={isAcc ? 'text-[#d68563]' : 'text-[#95c2a0]'}>
+                            {isAcc ? 'Accomplishment' : 'Pleasure'}
+                          </span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{log.minutes} min</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>Difficulty {log.difficulty}/5</span>
+                          {log.createdAt && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span>{formatTimeShort(log.createdAt)}</span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onDeleteLog(log.id)}
+                      aria-label={`Delete ${log.title}`}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Pinned action footer */}
+      <div className="pt-4 border-t border-white/[0.08] grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => onQuickLogForDate(dateKey, 'accomplishment')}
+          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#d68563]/16 border border-[#d68563]/35 px-3 py-2.5 text-sm font-semibold text-[#e6a082] hover:bg-[#d68563]/24 active:scale-[0.98] transition whitespace-nowrap"
+        >
+          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Log Task</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onQuickLogForDate(dateKey, 'pleasure')}
+          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#95c2a0]/16 border border-[#95c2a0]/35 px-3 py-2.5 text-sm font-semibold text-[#afd6b8] hover:bg-[#95c2a0]/24 active:scale-[0.98] transition whitespace-nowrap"
+        >
+          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Log Pleasure</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface DayDetailDrawerProps extends DayDetailContentProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose, ...rest }) => {
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Day activity summary"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-h-[86dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-5 pt-2.5 pb-6 pb-safe flex flex-col">
+        <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-3 shrink-0" aria-hidden="true" />
+        <DayDetailContent {...rest} onClose={onClose} />
+      </div>
+    </div>
+  );
+};

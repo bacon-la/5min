@@ -1,0 +1,125 @@
+/**
+ * Local-timezone date utilities using YYYY-MM-DD keys so daily checkmarks
+ * never shift across UTC boundaries.
+ */
+
+export function toDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayKey(): string {
+  return toDateKey(new Date());
+}
+
+export function parseDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+export function addDays(dateKey: string, delta: number): string {
+  const d = parseDateKey(dateKey);
+  d.setDate(d.getDate() + delta);
+  return toDateKey(d);
+}
+
+export function formatReadableDate(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function formatFullDate(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  return d.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function formatMonthYear(year: number, monthIndex: number): string {
+  const d = new Date(year, monthIndex, 1, 12, 0, 0);
+  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+export function formatTimeShort(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+export function daysBetweenIsoAndNow(iso: string): number {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return 0;
+  return Math.floor((Date.now() - then) / (1000 * 60 * 60 * 24));
+}
+
+export interface CalendarCell {
+  dateKey: string;
+  dayNumber: number;
+  inCurrentMonth: boolean;
+  isToday: boolean;
+}
+
+/**
+ * Generates a 35- or 42-day grid (Sun–Sat) for the given month.
+ */
+export function buildMonthGrid(year: number, monthIndex: number): CalendarCell[] {
+  const todayKey = getTodayKey();
+  const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0);
+  const startDayOfWeek = firstOfMonth.getDay(); // 0 = Sun
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const totalCells = startDayOfWeek + daysInMonth > 35 ? 42 : 35;
+
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < totalCells; i++) {
+    const dayOffset = i - startDayOfWeek;
+    const cellDate = new Date(year, monthIndex, 1 + dayOffset, 12, 0, 0);
+    const key = toDateKey(cellDate);
+    cells.push({
+      dateKey: key,
+      dayNumber: cellDate.getDate(),
+      inCurrentMonth: cellDate.getMonth() === monthIndex,
+      isToday: key === todayKey,
+    });
+  }
+  return cells;
+}
+
+/**
+ * Returns the Monday dateKey for the ISO week containing dateKey.
+ */
+export function getWeekStartKey(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  const day = d.getDay(); // 0=Sun, 1=Mon, ...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diffToMonday);
+  return toDateKey(d);
+}
+
+export function formatShortWeekLabel(weekStartKey: string): string {
+  const d = parseDateKey(weekStartKey);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function formatShortDayLabel(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  return d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
+}
+
+export function formatElapsedClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const mm = String(mins).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+}
