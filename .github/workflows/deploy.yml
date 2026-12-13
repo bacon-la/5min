@@ -25,7 +25,7 @@ jobs:
           node-version: 20
       - name: Install & Build
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
       - name: Setup Pages
         uses: actions/configure-pages@v5
