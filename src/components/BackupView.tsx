@@ -155,7 +155,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
                 role="status"
                 className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${
                   importFeedback.kind === 'success'
-                    ? 'bg-[#7ca385]/12 border-[#7ca385]/40 text-[#b9d4bf]'
+                    ? 'bg-[#85ab8e]/12 border-[#85ab8e]/40 text-[#bfd9c5]'
                     : 'bg-[#d68563]/14 border-[#d68563]/45 text-[#f0baa3]'
                 }`}
               >
@@ -233,7 +233,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
         <section className="rounded-2xl bg-[#192028] border border-white/[0.08] p-5 space-y-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#7ca385]/18 text-[#7ca385]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#85ab8e]/18 text-[#85ab8e]">
               <Check className="w-4 h-4 stroke-[2.5]" />
             </span>
             <h2 className="text-base font-bold text-[#f2f4f7]">Offline App &amp; Home Screen</h2>

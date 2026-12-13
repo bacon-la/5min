@@ -72,8 +72,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   onOpenManualLog,
 }) => {
   const isAcc = category === 'accomplishment';
-  const accentHex = isAcc ? '#d68563' : '#7ca385';
-  const accentTextClass = isAcc ? 'text-[#d68563]' : 'text-[#7ca385]';
+  const accentHex = isAcc ? '#d68563' : '#85ab8e';
+  const accentTextClass = isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]';
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -733,7 +733,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onClick={() => setMobileListTab('pleasure')}
             className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
               mobileListTab === 'pleasure'
-                ? 'bg-[#7ca385] text-[#12161b]'
+                ? 'bg-[#85ab8e] text-[#12161b]'
                 : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
             }`}
           >

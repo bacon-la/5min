@@ -35,7 +35,7 @@ export const QuickStartBar: React.FC<QuickStartBarProps> = ({ onJustStart }) => 
       <button
         type="button"
         onClick={() => onJustStart('pleasure')}
-        className="min-h-[56px] rounded-2xl bg-[#7ca385] px-4 py-3 text-[#12161b] hover:bg-[#8db496] active:scale-[0.985] transition flex items-center justify-between gap-3 text-left"
+        className="min-h-[56px] rounded-2xl bg-[#85ab8e] px-4 py-3 text-[#12161b] hover:bg-[#95ba9e] active:scale-[0.985] transition flex items-center justify-between gap-3 text-left"
       >
         <div className="flex items-center gap-3 min-w-0">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#12161b]/15">
