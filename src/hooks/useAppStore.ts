@@ -5,6 +5,7 @@ import {
   AppData,
   Category,
   Difficulty,
+  EnergyScore,
   FIVE_MINUTE_THRESHOLD,
   ListItem,
   MoodScore,
@@ -26,19 +27,49 @@ function createInitialData(): AppData {
   return {
     version: 1,
     tasks: [
-      { id: 'task_starter_1', title: 'Clear kitchen counter or wash dishes', difficulty: 2, createdAt: now },
-      { id: 'task_starter_2', title: 'Reply to one waiting message or email', difficulty: 3, createdAt: now },
-      { id: 'task_starter_3', title: 'Step outside for a brief walk', difficulty: 2, createdAt: now },
-      { id: 'task_starter_4', title: 'Tidy desk or sort one pile of clutter', difficulty: 3, createdAt: now },
+      {
+        id: 'task_starter_1',
+        title: 'Tidy',
+        difficulty: 2,
+        repeatable: true,
+        createdAt: now,
+      },
+      {
+        id: 'task_starter_2',
+        title: 'Step outside for a brief walk',
+        difficulty: 2,
+        repeatable: true,
+        createdAt: now,
+      },
+      {
+        id: 'task_starter_3',
+        title: 'Clear inbox and reply to waiting messages',
+        difficulty: 3,
+        repeatable: false,
+        nextStep: 'Open inbox and answer the oldest thread',
+        completed: false,
+        createdAt: now,
+      },
+      {
+        id: 'task_starter_4',
+        title: 'Organize desk & paperwork pile',
+        difficulty: 3,
+        repeatable: false,
+        nextStep: 'Sort loose papers into keep and recycle',
+        completed: false,
+        createdAt: now,
+      },
     ],
     pleasureItems: [
-      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, createdAt: now },
-      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, createdAt: now },
-      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, createdAt: now },
-      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, createdAt: now },
+      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, repeatable: true, createdAt: now },
+      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, repeatable: true, createdAt: now },
+      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, repeatable: true, createdAt: now },
+      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, repeatable: true, createdAt: now },
     ],
     logs: [],
     moods: {},
+    energy: {},
+    dailyNote: {},
     backup: {
       lastExportAt: null,
       logsSinceExport: 0,
@@ -60,16 +91,29 @@ function sanitizeImportedData(raw: unknown): AppData | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
 
-  const sanitizeList = (arr: unknown, prefix: string): ListItem[] => {
+  const sanitizeList = (arr: unknown, prefix: string, defaultRepeatable: boolean): ListItem[] => {
     if (!Array.isArray(arr)) return [];
     return arr
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
-      .map((item) => ({
-        id: typeof item.id === 'string' && item.id.trim() ? item.id : createId(prefix),
-        title: typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '',
-        difficulty: clamp1To5(item.difficulty, 3),
-        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
-      }))
+      .map((item) => {
+        const repeatable =
+          typeof item.repeatable === 'boolean' ? item.repeatable : defaultRepeatable;
+        const nextStep =
+          typeof item.nextStep === 'string' && item.nextStep.trim()
+            ? item.nextStep.trim().slice(0, 200)
+            : undefined;
+        const completed = !repeatable && item.completed === true;
+        return {
+          id: typeof item.id === 'string' && item.id.trim() ? item.id : createId(prefix),
+          title: typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '',
+          difficulty: clamp1To5(item.difficulty, 3),
+          repeatable,
+          nextStep: repeatable ? undefined : nextStep,
+          completed,
+          completedAt: completed && typeof item.completedAt === 'string' ? item.completedAt : undefined,
+          createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+        };
+      })
       .filter((item) => item.title.length > 0);
   };
 
@@ -84,6 +128,10 @@ function sanitizeImportedData(raw: unknown): AppData | null {
             ? item.date
             : getTodayKey();
         const minutes = Math.max(1, Math.min(1440, Math.round(Number(item.minutes) || 0)));
+        const note =
+          typeof item.note === 'string' && item.note.trim()
+            ? item.note.trim().slice(0, 280)
+            : undefined;
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId('log'),
           date,
@@ -91,6 +139,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           title: typeof item.title === 'string' ? item.title.trim().slice(0, 140) : 'Activity',
           minutes,
           difficulty: clamp1To5(item.difficulty, 3),
+          note,
           sourceItemId: typeof item.sourceItemId === 'string' ? item.sourceItemId : undefined,
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
         };
@@ -98,14 +147,28 @@ function sanitizeImportedData(raw: unknown): AppData | null {
       .filter((item) => item.title.length > 0);
   };
 
-  const sanitizeMoods = (m: unknown): Record<string, MoodScore> => {
+  const sanitizeScoreMap = <T extends 1 | 2 | 3 | 4 | 5>(m: unknown): Record<string, T> => {
     if (!m || typeof m !== 'object') return {};
-    const out: Record<string, MoodScore> = {};
+    const out: Record<string, T> = {};
     for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
         const n = Math.round(Number(v));
         if (n >= 1 && n <= 5) {
-          out[k] = n as MoodScore;
+          out[k] = n as T;
+        }
+      }
+    }
+    return out;
+  };
+
+  const sanitizeDailyNotes = (m: unknown): Record<string, string> => {
+    if (!m || typeof m !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string') {
+        const cleaned = v.slice(0, 500);
+        if (cleaned.trim().length > 0) {
+          out[k] = cleaned;
         }
       }
     }
@@ -116,7 +179,9 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     Array.isArray(obj.tasks) ||
     Array.isArray(obj.pleasureItems) ||
     Array.isArray(obj.logs) ||
-    (obj.moods && typeof obj.moods === 'object');
+    (obj.moods && typeof obj.moods === 'object') ||
+    (obj.energy && typeof obj.energy === 'object') ||
+    (obj.dailyNote && typeof obj.dailyNote === 'object');
 
   if (!hasExpectedShape) return null;
 
@@ -129,10 +194,12 @@ function sanitizeImportedData(raw: unknown): AppData | null {
 
   return {
     version: 1,
-    tasks: sanitizeList(obj.tasks, 'task'),
-    pleasureItems: sanitizeList(obj.pleasureItems, 'fun'),
+    tasks: sanitizeList(obj.tasks, 'task', false),
+    pleasureItems: sanitizeList(obj.pleasureItems, 'fun', true),
     logs: sanitizeLogs(obj.logs),
-    moods: sanitizeMoods(obj.moods),
+    moods: sanitizeScoreMap<MoodScore>(obj.moods),
+    energy: sanitizeScoreMap<EnergyScore>(obj.energy),
+    dailyNote: sanitizeDailyNotes(obj.dailyNote ?? obj.dailyNotes),
     backup: {
       lastExportAt: typeof backupRaw.lastExportAt === 'string' ? backupRaw.lastExportAt : null,
       logsSinceExport: Math.max(0, Math.round(Number(backupRaw.logsSinceExport) || 0)),
@@ -162,7 +229,9 @@ function loadInitialTimer(): ActiveTimer | null {
     const raw = localStorage.getItem(TIMER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveTimer;
-    if (!parsed || typeof parsed.title !== 'string') return null;
+    if (!parsed || (parsed.category !== 'accomplishment' && parsed.category !== 'pleasure')) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -176,6 +245,8 @@ export interface DaySummary {
   hasPleasureCheck: boolean;
   logs: ActivityLog[];
   mood?: MoodScore;
+  energy?: EnergyScore;
+  dailyNote?: string;
 }
 
 export function useAppStore() {
@@ -216,6 +287,8 @@ export function useAppStore() {
           hasPleasureCheck: false,
           logs: [],
           mood: data.moods[dateKey],
+          energy: data.energy[dateKey],
+          dailyNote: data.dailyNote[dateKey],
         };
       }
       return map[dateKey];
@@ -224,6 +297,16 @@ export function useAppStore() {
     for (const [dateKey, mood] of Object.entries(data.moods)) {
       const s = ensureDay(dateKey);
       s.mood = mood;
+    }
+
+    for (const [dateKey, energy] of Object.entries(data.energy)) {
+      const s = ensureDay(dateKey);
+      s.energy = energy;
+    }
+
+    for (const [dateKey, note] of Object.entries(data.dailyNote)) {
+      const s = ensureDay(dateKey);
+      s.dailyNote = note;
     }
 
     for (const log of data.logs) {
@@ -243,7 +326,18 @@ export function useAppStore() {
     }
 
     return map;
-  }, [data.logs, data.moods]);
+  }, [data.logs, data.moods, data.energy, data.dailyNote]);
+
+  // Cumulative logged minutes per list item (for multi-day progress on finite Accomplishment tasks)
+  const itemLoggedMinutes = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const log of data.logs) {
+      if (log.sourceItemId) {
+        totals[log.sourceItemId] = (totals[log.sourceItemId] ?? 0) + log.minutes;
+      }
+    }
+    return totals;
+  }, [data.logs]);
 
   // Backup urgency calculation: 3+ new logs OR 3+ days since last JSON export
   const backupStatus = useMemo(() => {
@@ -273,42 +367,96 @@ export function useAppStore() {
   }, [data.backup, data.logs]);
 
   // CRUD: Lists
-  const addListItem = useCallback((category: Category, title: string, difficulty: Difficulty) => {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    const newItem: ListItem = {
-      id: createId(category === 'accomplishment' ? 'task' : 'fun'),
-      title: trimmed,
-      difficulty,
-      createdAt: new Date().toISOString(),
-    };
-    setData((prev) => ({
-      ...prev,
-      tasks: category === 'accomplishment' ? [newItem, ...prev.tasks] : prev.tasks,
-      pleasureItems: category === 'pleasure' ? [newItem, ...prev.pleasureItems] : prev.pleasureItems,
-    }));
-  }, []);
+  const addListItem = useCallback(
+    (
+      category: Category,
+      input: { title: string; difficulty: Difficulty; repeatable?: boolean; nextStep?: string }
+    ) => {
+      const trimmed = input.title.trim();
+      if (!trimmed) return;
+      const isRepeatable = category === 'pleasure' ? true : Boolean(input.repeatable);
+      const cleanNextStep =
+        !isRepeatable && input.nextStep?.trim() ? input.nextStep.trim().slice(0, 200) : undefined;
+      const newItem: ListItem = {
+        id: createId(category === 'accomplishment' ? 'task' : 'fun'),
+        title: trimmed,
+        difficulty: input.difficulty,
+        repeatable: isRepeatable,
+        nextStep: cleanNextStep,
+        completed: false,
+        createdAt: new Date().toISOString(),
+      };
+      setData((prev) => ({
+        ...prev,
+        tasks: category === 'accomplishment' ? [newItem, ...prev.tasks] : prev.tasks,
+        pleasureItems: category === 'pleasure' ? [newItem, ...prev.pleasureItems] : prev.pleasureItems,
+      }));
+    },
+    []
+  );
 
   const updateListItem = useCallback(
-    (category: Category, id: string, updates: { title: string; difficulty: Difficulty }) => {
-      const trimmed = updates.title.trim();
-      if (!trimmed) return;
+    (
+      category: Category,
+      id: string,
+      updates: { title?: string; difficulty?: Difficulty; repeatable?: boolean; nextStep?: string }
+    ) => {
       setData((prev) => ({
         ...prev,
         tasks:
           category === 'accomplishment'
-            ? prev.tasks.map((t) => (t.id === id ? { ...t, title: trimmed, difficulty: updates.difficulty } : t))
+            ? prev.tasks.map((t) => {
+                if (t.id !== id) return t;
+                const nextTitle = updates.title !== undefined ? updates.title.trim() : t.title;
+                if (!nextTitle) return t;
+                const nextRepeatable =
+                  updates.repeatable !== undefined ? updates.repeatable : Boolean(t.repeatable);
+                const rawNextStep = updates.nextStep !== undefined ? updates.nextStep : t.nextStep;
+                const cleanNextStep =
+                  !nextRepeatable && rawNextStep?.trim() ? rawNextStep.trim().slice(0, 200) : undefined;
+                return {
+                  ...t,
+                  title: nextTitle,
+                  difficulty: updates.difficulty ?? t.difficulty,
+                  repeatable: nextRepeatable,
+                  nextStep: cleanNextStep,
+                  completed: nextRepeatable ? false : t.completed,
+                  completedAt: nextRepeatable ? undefined : t.completedAt,
+                };
+              })
             : prev.tasks,
         pleasureItems:
           category === 'pleasure'
-            ? prev.pleasureItems.map((p) =>
-                p.id === id ? { ...p, title: trimmed, difficulty: updates.difficulty } : p
-              )
+            ? prev.pleasureItems.map((p) => {
+                if (p.id !== id) return p;
+                const nextTitle = updates.title !== undefined ? updates.title.trim() : p.title;
+                if (!nextTitle) return p;
+                return {
+                  ...p,
+                  title: nextTitle,
+                  difficulty: updates.difficulty ?? p.difficulty,
+                  repeatable: true,
+                };
+              })
             : prev.pleasureItems,
       }));
     },
     []
   );
+
+  const setTaskCompleted = useCallback((id: string, completed: boolean) => {
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== id || t.repeatable) return t;
+        return {
+          ...t,
+          completed,
+          completedAt: completed ? new Date().toISOString() : undefined,
+        };
+      }),
+    }));
+  }, []);
 
   const deleteListItem = useCallback((category: Category, id: string) => {
     setData((prev) => ({
@@ -327,10 +475,15 @@ export function useAppStore() {
       title: string;
       minutes: number;
       difficulty: Difficulty;
+      note?: string;
       sourceItemId?: string;
+      markTaskComplete?: boolean;
     }) => {
-      const cleanTitle = input.title.trim() || (input.category === 'accomplishment' ? 'Task' : 'Pleasure Activity');
+      const cleanTitle =
+        input.title.trim() || (input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure');
       const cleanMinutes = Math.max(1, Math.min(1440, Math.round(input.minutes)));
+      const cleanNote = input.note?.trim() ? input.note.trim().slice(0, 280) : undefined;
+      const nowIso = new Date().toISOString();
       const newLog: ActivityLog = {
         id: createId('log'),
         date: input.date || getTodayKey(),
@@ -338,12 +491,21 @@ export function useAppStore() {
         title: cleanTitle,
         minutes: cleanMinutes,
         difficulty: input.difficulty,
+        note: cleanNote,
         sourceItemId: input.sourceItemId,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       };
       setData((prev) => ({
         ...prev,
         logs: [newLog, ...prev.logs],
+        tasks:
+          input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId
+            ? prev.tasks.map((t) =>
+                t.id === input.sourceItemId && !t.repeatable
+                  ? { ...t, completed: true, completedAt: nowIso }
+                  : t
+              )
+            : prev.tasks,
         backup: {
           ...prev.backup,
           logsSinceExport: prev.backup.logsSinceExport + 1,
@@ -361,7 +523,7 @@ export function useAppStore() {
     }));
   }, []);
 
-  // Daily Mood
+  // Daily Mood, Energy & Daily Note (all optional; partial entries save cleanly)
   const setDayMood = useCallback((dateKey: string, mood: MoodScore | null) => {
     setData((prev) => {
       const nextMoods = { ...prev.moods };
@@ -374,6 +536,31 @@ export function useAppStore() {
     });
   }, []);
 
+  const setDayEnergy = useCallback((dateKey: string, energy: EnergyScore | null) => {
+    setData((prev) => {
+      const nextEnergy = { ...prev.energy };
+      if (energy === null) {
+        delete nextEnergy[dateKey];
+      } else {
+        nextEnergy[dateKey] = energy;
+      }
+      return { ...prev, energy: nextEnergy };
+    });
+  }, []);
+
+  const setDayNote = useCallback((dateKey: string, note: string) => {
+    setData((prev) => {
+      const nextNotes = { ...prev.dailyNote };
+      const bounded = note.slice(0, 500);
+      if (bounded.trim().length === 0) {
+        delete nextNotes[dateKey];
+      } else {
+        nextNotes[dateKey] = bounded;
+      }
+      return { ...prev, dailyNote: nextNotes };
+    });
+  }, []);
+
   // Settings
   const updateSettings = useCallback((patch: Partial<AppData['settings']>) => {
     setData((prev) => ({
@@ -382,13 +569,13 @@ export function useAppStore() {
     }));
   }, []);
 
-  // Timer actions
+  // Timer actions (supports both Timer-First "Just Start" and List-First pre-tagged starts)
   const startTimer = useCallback(
-    (input: { category: Category; title: string; difficulty: Difficulty; sourceItemId?: string }) => {
+    (input: { category: Category; title?: string; difficulty?: Difficulty; sourceItemId?: string }) => {
       setActiveTimer({
         category: input.category,
-        title: input.title,
-        difficulty: input.difficulty,
+        title: input.title?.trim() || undefined,
+        difficulty: input.difficulty ?? (input.category === 'pleasure' ? 2 : 3),
         sourceItemId: input.sourceItemId,
         segmentStartedAtMs: Date.now(),
         accumulatedSeconds: 0,
@@ -398,6 +585,18 @@ export function useAppStore() {
     },
     []
   );
+
+  const pauseTimer = useCallback(() => {
+    setActiveTimer((prev) => {
+      if (!prev || prev.isPaused) return prev;
+      const elapsedSegment = Math.max(0, (Date.now() - prev.segmentStartedAtMs) / 1000);
+      return {
+        ...prev,
+        isPaused: true,
+        accumulatedSeconds: prev.accumulatedSeconds + elapsedSegment,
+      };
+    });
+  }, []);
 
   const togglePauseTimer = useCallback(() => {
     setActiveTimer((prev) => {
@@ -495,6 +694,8 @@ export function useAppStore() {
             pleasureItems: mergeById(prev.pleasureItems, cleaned.pleasureItems),
             logs: mergeById(prev.logs, cleaned.logs),
             moods: { ...prev.moods, ...cleaned.moods },
+            energy: { ...prev.energy, ...cleaned.energy },
+            dailyNote: { ...prev.dailyNote, ...cleaned.dailyNote },
             backup: {
               lastExportAt: new Date().toISOString(),
               logsSinceExport: 0,
@@ -515,16 +716,21 @@ export function useAppStore() {
   return {
     data,
     daySummaries,
+    itemLoggedMinutes,
     backupStatus,
     activeTimer,
     addListItem,
     updateListItem,
+    setTaskCompleted,
     deleteListItem,
     addLog,
     deleteLog,
     setDayMood,
+    setDayEnergy,
+    setDayNote,
     updateSettings,
     startTimer,
+    pauseTimer,
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,

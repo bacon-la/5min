@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { DaySummary } from '../hooks/useAppStore';
-import { ActivityLog, MOOD_LABELS, MoodScore } from '../types';
+import { ActivityLog, ENERGY_LABELS, EnergyScore, MOOD_LABELS, MoodScore } from '../types';
 import {
   addDays,
   formatReadableDate,
@@ -13,6 +13,7 @@ import {
 interface StatsViewProps {
   logs: ActivityLog[];
   moods: Record<string, MoodScore>;
+  energy: Record<string, EnergyScore>;
   daySummaries: Record<string, DaySummary>;
 }
 
@@ -27,7 +28,7 @@ interface WeekBucket {
   pleCheckDays: number;
 }
 
-export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries }) => {
+export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySummaries }) => {
   const [moodRange, setMoodRange] = useState<14 | 30>(14);
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(5);
   const [selectedMoodIndex, setSelectedMoodIndex] = useState<number | null>(null);
@@ -88,19 +89,20 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
     return list;
   }, [logs, daySummaries, todayKey]);
 
-  // Daily mood series for last 14 or 30 days
-  const moodPoints = useMemo(() => {
-    const arr: { dateKey: string; label: string; mood: MoodScore | null }[] = [];
+  // Daily mood & energy series for last 14 or 30 days
+  const dailyPoints = useMemo(() => {
+    const arr: { dateKey: string; label: string; mood: MoodScore | null; energy: EnergyScore | null }[] = [];
     for (let i = moodRange - 1; i >= 0; i--) {
       const dk = addDays(todayKey, -i);
       arr.push({
         dateKey: dk,
         label: formatShortDayLabel(dk),
         mood: moods[dk] ?? null,
+        energy: energy[dk] ?? null,
       });
     }
     return arr;
-  }, [moods, moodRange, todayKey]);
+  }, [moods, energy, moodRange, todayKey]);
 
   const activeWeek = weeks[selectedWeekIndex] ?? weeks[weeks.length - 1];
   const prevWeek = weeks[Math.max(0, selectedWeekIndex - 1)];
@@ -112,16 +114,21 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
   // Round nice ceiling to nearest 15 or 30
   const yMaxMin = Math.ceil(maxWeekMinutes / 30) * 30;
 
-  const ratedMoods = moodPoints.filter((p) => p.mood !== null);
+  const ratedMoods = dailyPoints.filter((p) => p.mood !== null);
+  const ratedEnergy = dailyPoints.filter((p) => p.energy !== null);
   const avgMood =
     ratedMoods.length > 0
       ? (ratedMoods.reduce((sum, p) => sum + (p.mood ?? 0), 0) / ratedMoods.length).toFixed(1)
       : null;
+  const avgEnergy =
+    ratedEnergy.length > 0
+      ? (ratedEnergy.reduce((sum, p) => sum + (p.energy ?? 0), 0) / ratedEnergy.length).toFixed(1)
+      : null;
 
   const activeMoodPoint =
-    selectedMoodIndex !== null && moodPoints[selectedMoodIndex]
-      ? moodPoints[selectedMoodIndex]
-      : [...moodPoints].reverse().find((p) => p.mood !== null) ?? null;
+    selectedMoodIndex !== null && dailyPoints[selectedMoodIndex]
+      ? dailyPoints[selectedMoodIndex]
+      : [...dailyPoints].reverse().find((p) => p.mood !== null || p.energy !== null) ?? null;
 
   // Helpers for difficulty line path
   const buildPolylineSegments = (values: (number | null)[], width: number, height: number, padX: number, padY: number) => {
@@ -170,13 +177,20 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
     diffPadY
   );
 
-  // Mood chart coordinates
+  // Mood & Energy chart coordinates
   const moodChartW = 540;
   const moodChartH = 190;
   const moodPadX = 36;
   const moodPadY = 22;
   const moodGraph = buildPolylineSegments(
-    moodPoints.map((p) => p.mood),
+    dailyPoints.map((p) => p.mood),
+    moodChartW,
+    moodChartH,
+    moodPadX,
+    moodPadY
+  );
+  const energyGraph = buildPolylineSegments(
+    dailyPoints.map((p) => p.energy),
     moodChartW,
     moodChartH,
     moodPadX,
@@ -232,17 +246,17 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
         </div>
 
         <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4">
-          <span className="text-xs font-medium text-[#7cbce6]">Average Mood ({moodRange}d)</span>
+          <span className="text-xs font-medium text-[#7cbce6]">Mood &amp; Energy ({moodRange}d)</span>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
-              {avgMood ?? '—'} <span className="text-xs font-sans font-normal text-[#9aa6b5]">/ 5</span>
+              {avgMood ?? '—'} <span className="text-xs font-sans font-normal text-[#9aa6b5]">mood</span>
             </span>
-            <span className="text-xs text-[#9aa6b5] tabular-nums">
-              {ratedMoods.length} {ratedMoods.length === 1 ? 'day' : 'days'} rated
+            <span className="font-mono text-sm font-semibold text-[#a5b4fc] tabular-nums">
+              {avgEnergy ?? '—'} <span className="text-xs font-sans font-normal text-[#9aa6b5]">energy</span>
             </span>
           </div>
-          <p className="mt-1.5 text-xs text-[#8492a3]">
-            {avgMood ? 'Daily check-in average' : 'Rate your mood on Calendar'}
+          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums">
+            {ratedMoods.length}m · {ratedEnergy.length}e days rated
           </p>
         </div>
       </div>
@@ -546,63 +560,93 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
         </section>
       </div>
 
-      {/* Chart C: Daily Mood Trend */}
+      {/* Chart C: Daily Mood & Energy Trend */}
       <section
-        aria-label="Daily mood trend"
+        aria-label="Daily mood and energy trend"
         className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood Trend</h2>
+            <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood &amp; Energy</h2>
             <p className="text-xs text-[#9aa6b5] mt-0.5">
-              Track how daily mood shifts alongside consistent 5-minute activation
+              Compare daily mood and energy levels alongside your 5-minute checkmarks
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08]">
-            {([14, 30] as const).map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => {
-                  setMoodRange(days);
-                  setSelectedMoodIndex(null);
-                }}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
-                  moodRange === days
-                    ? 'bg-[#3d88ba] text-white'
-                    : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
-                }`}
-              >
-                {days} Days
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3 text-xs text-[#9aa6b5]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#3d88ba]" aria-hidden="true" />
+                <span>Mood</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rotate-45 bg-[#a5b4fc]" aria-hidden="true" />
+                <span>Energy</span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08]">
+              {([14, 30] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => {
+                    setMoodRange(days);
+                    setSelectedMoodIndex(null);
+                  }}
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                    moodRange === days
+                      ? 'bg-[#3d88ba] text-white'
+                      : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
+                  }`}
+                >
+                  {days} Days
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         {/* Selected day readout */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums">
-          {activeMoodPoint && activeMoodPoint.mood ? (
+          {activeMoodPoint && (activeMoodPoint.mood || activeMoodPoint.energy) ? (
             <>
               <span className="font-medium text-[#f2f4f7]">
                 {formatReadableDate(activeMoodPoint.dateKey)}
               </span>
-              <span className="text-[#7cbce6] font-mono">
-                Mood {activeMoodPoint.mood}/5 · {MOOD_LABELS[activeMoodPoint.mood]}
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-[#7cbce6] font-mono">
+                  Mood:{' '}
+                  {activeMoodPoint.mood
+                    ? `${activeMoodPoint.mood}/5 · ${MOOD_LABELS[activeMoodPoint.mood]}`
+                    : '—'}
+                </span>
+                <span aria-hidden="true" className="text-[#556170]">·</span>
+                <span className="text-[#a5b4fc] font-mono">
+                  Energy:{' '}
+                  {activeMoodPoint.energy
+                    ? `${activeMoodPoint.energy}/5 · ${ENERGY_LABELS[activeMoodPoint.energy]}`
+                    : '—'}
+                </span>
+              </div>
             </>
           ) : (
             <span className="text-[#9aa6b5]">
-              No mood entries recorded in the last {moodRange} days yet. Rate your mood on the Calendar tab.
+              No mood or energy entries recorded in the last {moodRange} days yet. Rate them on the Calendar tab.
             </span>
           )}
         </div>
 
         <div className="w-full overflow-x-auto">
-          <svg viewBox={`0 0 ${moodChartW} ${moodChartH + 22}`} className="w-full h-auto min-w-[300px]" role="img" aria-label="Daily mood trend chart">
+          <svg
+            viewBox={`0 0 ${moodChartW} ${moodChartH + 22}`}
+            className="w-full h-auto min-w-[300px]"
+            role="img"
+            aria-label="Daily mood and energy trend chart"
+          >
             <defs>
               <linearGradient id="moodAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3d88ba" stopOpacity="0.32" />
+                <stop offset="0%" stopColor="#3d88ba" stopOpacity="0.26" />
                 <stop offset="100%" stopColor="#3d88ba" stopOpacity="0.02" />
               </linearGradient>
             </defs>
@@ -635,6 +679,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
 
             {moodAreaPath && <path d={moodAreaPath} fill="url(#moodAreaGrad)" />}
 
+            {/* Mood line (#3d88ba) */}
             {moodGraph.segments.map((pts, i) => (
               <polyline
                 key={`mood-seg-${i}`}
@@ -647,34 +692,71 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, daySummaries 
               />
             ))}
 
-            {moodPoints.map((pt, idx) => {
+            {/* Energy line (#a5b4fc) */}
+            {energyGraph.segments.map((pts, i) => (
+              <polyline
+                key={`energy-seg-${i}`}
+                fill="none"
+                stroke="#a5b4fc"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={pts}
+              />
+            ))}
+
+            {dailyPoints.map((pt, idx) => {
               const plotW = moodChartW - moodPadX * 2;
-              const x = moodPadX + (moodPoints.length > 1 ? (idx * plotW) / (moodPoints.length - 1) : 0);
-              const coord = moodGraph.coords[idx];
-              const isSelected = activeMoodPoint?.dateKey === pt.dateKey && pt.mood !== null;
+              const x = moodPadX + (dailyPoints.length > 1 ? (idx * plotW) / (dailyPoints.length - 1) : 0);
+              const moodCoord = moodGraph.coords[idx];
+              const energyCoord = energyGraph.coords[idx];
+              const hasAny = pt.mood !== null || pt.energy !== null;
+              const isSelected = activeMoodPoint?.dateKey === pt.dateKey && hasAny;
               const showLabel =
                 idx === 0 ||
-                idx === moodPoints.length - 1 ||
+                idx === dailyPoints.length - 1 ||
                 idx % (moodRange === 14 ? 3 : 6) === 0;
 
               return (
                 <g
                   key={pt.dateKey}
-                  onClick={() => pt.mood !== null && setSelectedMoodIndex(idx)}
-                  className={pt.mood !== null ? 'cursor-pointer' : undefined}
+                  onClick={() => hasAny && setSelectedMoodIndex(idx)}
+                  className={hasAny ? 'cursor-pointer' : undefined}
                 >
-                  {coord && (
-                    <>
-                      <circle cx={coord.x} cy={coord.y} r="14" fill="transparent" />
-                      <circle
-                        cx={coord.x}
-                        cy={coord.y}
-                        r={isSelected ? 6 : 4}
-                        fill="#3d88ba"
-                        stroke="#192028"
-                        strokeWidth="2"
-                      />
-                    </>
+                  {hasAny && (
+                    <rect x={x - 14} y={moodPadY - 6} width="28" height={moodChartH - moodPadY} fill="transparent" />
+                  )}
+                  {isSelected && (
+                    <line
+                      x1={x}
+                      y1={moodPadY}
+                      x2={x}
+                      y2={moodChartH - moodPadY}
+                      stroke="rgba(255, 255, 255, 0.16)"
+                      strokeWidth="1.5"
+                    />
+                  )}
+                  {energyCoord && (
+                    <rect
+                      x={energyCoord.x - (isSelected ? 4.8 : 3.8)}
+                      y={energyCoord.y - (isSelected ? 4.8 : 3.8)}
+                      width={isSelected ? 9.6 : 7.6}
+                      height={isSelected ? 9.6 : 7.6}
+                      transform={`rotate(45 ${energyCoord.x} ${energyCoord.y})`}
+                      fill="#a5b4fc"
+                      stroke="#192028"
+                      strokeWidth="1.75"
+                    />
+                  )}
+                  {moodCoord && (
+                    <circle
+                      cx={moodCoord.x}
+                      cy={moodCoord.y}
+                      r={isSelected ? 5.5 : 4}
+                      fill="#3d88ba"
+                      stroke="#192028"
+                      strokeWidth="1.75"
+                    />
                   )}
                   {showLabel && (
                     <text

@@ -1,14 +1,16 @@
 import React from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
-import { Category, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
+import { Category, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
 import { formatFullDate, formatTimeShort } from '../utils/dates';
-import { MoodSelector } from './MoodSelector';
+import { DailyCheckIn } from './DailyCheckIn';
 
 interface DayDetailContentProps {
   dateKey: string;
   summary?: DaySummary;
   onSetMood: (dateKey: string, mood: MoodScore | null) => void;
+  onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
+  onSetNote: (dateKey: string, note: string) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
   onClose?: () => void;
@@ -18,6 +20,8 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   dateKey,
   summary,
   onSetMood,
+  onSetEnergy,
+  onSetNote,
   onDeleteLog,
   onQuickLogForDate,
   onClose,
@@ -105,11 +109,15 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
           </div>
         </div>
 
-        {/* Daily Mood */}
-        <MoodSelector
-          label="Daily Mood"
-          value={summary?.mood}
-          onChange={(mood) => onSetMood(dateKey, mood)}
+        {/* Daily Check-In: Mood, Energy & Daily Note */}
+        <DailyCheckIn
+          dateKey={`detail-${dateKey}`}
+          mood={summary?.mood}
+          energy={summary?.energy}
+          dailyNote={summary?.dailyNote}
+          onChangeMood={(mood) => onSetMood(dateKey, mood)}
+          onChangeEnergy={(energy) => onSetEnergy(dateKey, energy)}
+          onChangeDailyNote={(note) => onSetNote(dateKey, note)}
         />
 
         {/* Activity Log List */}
@@ -147,6 +155,11 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         <p className="text-sm font-medium text-[#f2f4f7] break-words">
                           {log.title}
                         </p>
+                        {log.note && (
+                          <p className="mt-1 text-xs text-[#c7d0db] leading-relaxed break-words">
+                            {log.note}
+                          </p>
+                        )}
                         <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
                           <span className={isAcc ? 'text-[#d68563]' : 'text-[#95c2a0]'}>
                             {isAcc ? 'Accomplishment' : 'Pleasure'}

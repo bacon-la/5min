@@ -6,12 +6,13 @@ import { formatElapsedClock } from '../utils/dates';
 
 interface TimerOverlayProps {
   timer: ActiveTimer | null;
+  hiddenForModal?: boolean;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onTogglePause: () => void;
   onUpdateTimer: (patch: Partial<ActiveTimer>) => void;
   onCancel: () => void;
-  onStopAndSave: (minutes: number, difficulty: Difficulty) => void;
+  onRequestStopAndSave: (minutes: number, difficulty: Difficulty) => void;
 }
 
 const FIVE_MIN_SECONDS = FIVE_MINUTE_THRESHOLD * 60;
@@ -27,12 +28,13 @@ function computeElapsedSeconds(timer: ActiveTimer): number {
 
 export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   timer,
+  hiddenForModal = false,
   soundEnabled,
   onToggleSound,
   onTogglePause,
   onUpdateTimer,
   onCancel,
-  onStopAndSave,
+  onRequestStopAndSave,
 }) => {
   const [minimized, setMinimized] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -43,7 +45,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
       setMinimized(false);
       setElapsedSeconds(computeElapsedSeconds(timer));
     }
-  }, [timer?.segmentStartedAtMs, timer?.title]);
+  }, [timer?.segmentStartedAtMs, timer?.category, timer?.sourceItemId, timer?.title]);
 
   // Live tick synced to wall-clock timestamps (stays accurate if phone screen locks)
   useEffect(() => {
@@ -65,10 +67,17 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
     return () => window.clearInterval(id);
   }, [timer, soundEnabled, onUpdateTimer]);
 
-  if (!timer) return null;
+  if (!timer || hiddenForModal) return null;
 
   const isAcc = timer.category === 'accomplishment';
   const accentHex = isAcc ? '#d68563' : '#95c2a0';
+  const displayTitle = timer.title?.trim()
+    ? timer.title
+    : isAcc
+    ? 'Accomplishment Session'
+    : 'Pleasure Session';
+  const isUntagged = !timer.title?.trim();
+
   const reachedFiveMin = elapsedSeconds >= FIVE_MIN_SECONDS;
   const progressRatio = Math.min(1, elapsedSeconds / FIVE_MIN_SECONDS);
   const remainingToFive = Math.max(0, FIVE_MIN_SECONDS - elapsedSeconds);
@@ -92,7 +101,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
             className="flex items-center gap-3 min-w-0 flex-1 text-left min-h-[44px]"
           >
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-semibold"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-bold"
               style={{
                 backgroundColor: reachedFiveMin ? accentHex : `${accentHex}24`,
                 color: reachedFiveMin ? '#12161b' : accentHex,
@@ -101,7 +110,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
               {reachedFiveMin ? <Check className="w-5 h-5 stroke-[2.75]" /> : '5m'}
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#f2f4f7] truncate">{timer.title}</p>
+              <p className="text-sm font-semibold text-[#f2f4f7] truncate">{displayTitle}</p>
               <p className="text-xs text-[#9aa6b5] font-mono tabular-nums">
                 <span className="font-bold text-[#f2f4f7]">{formatElapsedClock(elapsedSeconds)}</span>
                 {reachedFiveMin ? ' · Checkmark earned' : ` · ${formatElapsedClock(remainingToFive)} left`}
@@ -111,7 +120,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
 
           <button
             type="button"
-            onClick={() => onStopAndSave(minutesToSave, timer.difficulty)}
+            onClick={() => onRequestStopAndSave(minutesToSave, timer.difficulty)}
             className="min-h-[44px] px-3.5 rounded-xl bg-[#3d88ba] text-xs font-semibold text-white hover:bg-[#4996ca] whitespace-nowrap shrink-0"
           >
             Stop &amp; Save
@@ -167,11 +176,16 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
       {/* Main Center Display */}
       <div className="w-full max-w-lg mx-auto my-auto py-6 flex flex-col items-center text-center">
         <h2 className="text-xl sm:text-2xl font-bold text-[#f2f4f7] text-balance max-w-md">
-          {timer.title}
+          {displayTitle}
         </h2>
+        {isUntagged && (
+          <p className="mt-1.5 text-xs text-[#9aa6b5]">
+            Choose or type what you did when you tap Stop &amp; Save.
+          </p>
+        )}
 
         {/* 5-Minute Goal Ring */}
-        <div className="relative mt-7 flex items-center justify-center">
+        <div className="relative mt-6 flex items-center justify-center">
           <svg className="w-60 h-60 sm:w-64 sm:h-64 -rotate-90" viewBox="0 0 240 240" aria-hidden="true">
             <circle
               cx="120"
@@ -299,7 +313,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
 
         <button
           type="button"
-          onClick={() => onStopAndSave(minutesToSave, timer.difficulty)}
+          onClick={() => onRequestStopAndSave(minutesToSave, timer.difficulty)}
           className="col-span-7 min-h-[52px] flex items-center justify-center gap-2 rounded-xl bg-[#3d88ba] text-sm font-semibold text-white hover:bg-[#4996ca] active:scale-[0.98] transition whitespace-nowrap"
         >
           <Square className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />

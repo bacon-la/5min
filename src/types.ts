@@ -1,11 +1,19 @@
 export type Category = 'accomplishment' | 'pleasure';
 export type Difficulty = 1 | 2 | 3 | 4 | 5;
 export type MoodScore = 1 | 2 | 3 | 4 | 5;
+export type EnergyScore = 1 | 2 | 3 | 4 | 5;
 
 export interface ListItem {
   id: string;
   title: string;
   difficulty: Difficulty;
+  /** True for repeatable items that stay pinned at top and are never checked off */
+  repeatable?: boolean;
+  /** Optional next-step note shown underneath finite Accomplishment tasks */
+  nextStep?: string;
+  /** True when a finite Accomplishment task has been explicitly completed */
+  completed?: boolean;
+  completedAt?: string;
   createdAt: string;
 }
 
@@ -17,6 +25,8 @@ export interface ActivityLog {
   title: string;
   minutes: number;
   difficulty: Difficulty;
+  /** Optional session specifics shown in Daily Zoom-In */
+  note?: string;
   sourceItemId?: string;
   createdAt: string;
 }
@@ -37,13 +47,16 @@ export interface AppData {
   pleasureItems: ListItem[];
   logs: ActivityLog[];
   moods: Record<string, MoodScore>;
+  energy: Record<string, EnergyScore>;
+  dailyNote: Record<string, string>;
   backup: BackupMeta;
   settings: AppSettings;
 }
 
 export interface ActiveTimer {
   category: Category;
-  title: string;
+  /** Pre-tagged item title when started from a list; empty when started via Timer-First "Just Start" */
+  title?: string;
   difficulty: Difficulty;
   sourceItemId?: string;
   /** Epoch ms when the current running segment started */
@@ -64,6 +77,14 @@ export const MOOD_LABELS: Record<MoodScore, string> = {
   3: 'Steady',
   4: 'Good',
   5: 'Great',
+};
+
+export const ENERGY_LABELS: Record<EnergyScore, string> = {
+  1: 'Drained',
+  2: 'Low',
+  3: 'Steady',
+  4: 'Good',
+  5: 'High',
 };
 
 export const DIFFICULTY_LABELS: Record<Difficulty, string> = {

@@ -24,16 +24,21 @@ export default function App() {
   const {
     data,
     daySummaries,
+    itemLoggedMinutes,
     backupStatus,
     activeTimer,
     addListItem,
     updateListItem,
+    setTaskCompleted,
     deleteListItem,
     addLog,
     deleteLog,
     setDayMood,
+    setDayEnergy,
+    setDayNote,
     updateSettings,
     startTimer,
+    pauseTimer,
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,
@@ -57,13 +62,34 @@ export default function App() {
     setManualLogOpen(true);
   };
 
+  const handleJustStartTimer = (category: Category) => {
+    startTimer({ category });
+  };
+
+  const handleRequestStopAndSaveTimer = (minutes: number, difficulty: Difficulty) => {
+    if (!activeTimer) return;
+    pauseTimer();
+    openManualLog({
+      category: activeTimer.category,
+      title: activeTimer.title,
+      sourceItemId: activeTimer.sourceItemId,
+      difficulty,
+      minutes,
+      date: getTodayKey(),
+      fromTimer: true,
+    });
+  };
+
   const handleSaveLog = (input: {
     date: string;
     category: Category;
     title: string;
     minutes: number;
     difficulty: Difficulty;
+    note?: string;
     sourceItemId?: string;
+    markTaskComplete?: boolean;
+    fromTimer?: boolean;
   }) => {
     const prevDay = daySummaries[input.date];
     const prevMins =
@@ -72,29 +98,27 @@ export default function App() {
         : prevDay?.pleasureMinutes ?? 0;
 
     addLog(input);
+    if (input.fromTimer) {
+      cancelTimer();
+    }
 
     const newTotal = prevMins + input.minutes;
     const justEarned = prevMins < FIVE_MINUTE_THRESHOLD && newTotal >= FIVE_MINUTE_THRESHOLD;
     const label = input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure';
 
-    setToast(
-      justEarned
-        ? `Logged ${input.minutes}m · ${label} 5-minute checkmark earned!`
-        : `Logged ${input.minutes}m of ${label}.`
-    );
-  };
-
-  const handleStopAndSaveTimer = (minutes: number, difficulty: Difficulty) => {
-    if (!activeTimer) return;
-    handleSaveLog({
-      date: getTodayKey(),
-      category: activeTimer.category,
-      title: activeTimer.title,
-      minutes,
-      difficulty,
-      sourceItemId: activeTimer.sourceItemId,
-    });
-    cancelTimer();
+    if (input.markTaskComplete) {
+      setToast(
+        justEarned
+          ? `Logged ${input.minutes}m · Task completed & 5-min checkmark earned!`
+          : `Logged ${input.minutes}m · Task marked complete.`
+      );
+    } else {
+      setToast(
+        justEarned
+          ? `Logged ${input.minutes}m · ${label} 5-minute checkmark earned!`
+          : `Logged ${input.minutes}m of ${label}.`
+      );
+    }
   };
 
   const handleDownloadBackup = () => {
@@ -180,6 +204,8 @@ export default function App() {
             showMoodOnCalendar={data.settings.showMoodOnCalendar}
             onToggleShowMood={(next) => updateSettings({ showMoodOnCalendar: next })}
             onSetMood={setDayMood}
+            onSetEnergy={setDayEnergy}
+            onSetNote={setDayNote}
             onDeleteLog={deleteLog}
             onQuickLogForDate={(dateKey, defaultCategory) =>
               openManualLog({
@@ -187,6 +213,7 @@ export default function App() {
                 date: dateKey,
               })
             }
+            onJustStartTimer={handleJustStartTimer}
           />
         )}
 
@@ -194,16 +221,24 @@ export default function App() {
           <ListsView
             tasks={data.tasks}
             pleasureItems={data.pleasureItems}
+            itemLoggedMinutes={itemLoggedMinutes}
             onAddItem={addListItem}
             onUpdateItem={updateListItem}
+            onSetTaskCompleted={setTaskCompleted}
             onDeleteItem={deleteListItem}
             onStartTimer={startTimer}
+            onJustStartTimer={handleJustStartTimer}
             onOpenManualLog={(preset) => openManualLog({ ...preset, date: getTodayKey() })}
           />
         )}
 
         {activeTab === 'stats' && (
-          <StatsView logs={data.logs} moods={data.moods} daySummaries={daySummaries} />
+          <StatsView
+            logs={data.logs}
+            moods={data.moods}
+            energy={data.energy}
+            daySummaries={daySummaries}
+          />
         )}
 
         {activeTab === 'backup' && (
@@ -246,10 +281,12 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Manual / One-Off Log Modal */}
+      {/* Unified Post-Session & Manual Log Modal */}
       <ManualLogModal
         open={manualLogOpen}
         preset={manualLogPreset}
+        tasks={data.tasks}
+        pleasureItems={data.pleasureItems}
         onClose={() => setManualLogOpen(false)}
         onSaveLog={handleSaveLog}
         onStartTimerInstead={startTimer}
@@ -258,12 +295,13 @@ export default function App() {
       {/* Active Built-In 5-Minute Timer Overlay */}
       <TimerOverlay
         timer={activeTimer}
+        hiddenForModal={manualLogOpen && Boolean(manualLogPreset?.fromTimer)}
         soundEnabled={data.settings.timerSoundEnabled}
         onToggleSound={() => updateSettings({ timerSoundEnabled: !data.settings.timerSoundEnabled })}
         onTogglePause={togglePauseTimer}
         onUpdateTimer={updateActiveTimer}
         onCancel={cancelTimer}
-        onStopAndSave={handleStopAndSaveTimer}
+        onRequestStopAndSave={handleRequestStopAndSaveTimer}
       />
 
       {/* Non-blocking Confirmation Toast */}
