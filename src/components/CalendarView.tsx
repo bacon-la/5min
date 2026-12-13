@@ -162,7 +162,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span>Accomplishment (5m+)</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#95c2a0] text-[#12161b]">
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#7ca385] text-[#12161b]">
                     <Check className="w-2.5 h-2.5 stroke-[3]" />
                   </span>
                   <span>Pleasure (5m+)</span>
@@ -256,9 +256,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] items-center justify-center rounded-full transition-transform ${
                           pleEarned
-                            ? 'bg-[#95c2a0] text-[#12161b]'
+                            ? 'bg-[#7ca385] text-[#12161b]'
                             : plePartial
-                            ? 'border-[1.5px] border-[#95c2a0] bg-[#95c2a0]/15'
+                            ? 'border-[1.5px] border-[#7ca385] bg-[#7ca385]/15'
                             : 'bg-white/[0.06]'
                         }`}
                       >
@@ -282,7 +282,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <p className="mt-0.5 text-xs text-[#9aa6b5] tabular-nums">
                   <span className="text-[#d68563]">{todaySummary?.accomplishmentMinutes ?? 0}m Accomplishment</span>
                   <span aria-hidden="true"> · </span>
-                  <span className="text-[#95c2a0]">{todaySummary?.pleasureMinutes ?? 0}m Pleasure</span>
+                  <span className="text-[#7ca385]">{todaySummary?.pleasureMinutes ?? 0}m Pleasure</span>
                 </p>
               </div>
               <button

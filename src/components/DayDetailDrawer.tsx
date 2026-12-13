@@ -86,13 +86,13 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
 
           <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#95c2a0]">Pleasure</span>
+              <span className="text-xs font-medium text-[#7ca385]">Pleasure</span>
               <span
                 aria-label={pleEarned ? 'Pleasure checkmark earned' : 'Pleasure checkmark not earned yet'}
                 className={`flex h-6 w-6 items-center justify-center rounded-full ${
                   pleEarned
-                    ? 'bg-[#95c2a0] text-[#12161b]'
-                    : 'border border-[#95c2a0]/45 text-[#95c2a0]/40'
+                    ? 'bg-[#7ca385] text-[#12161b]'
+                    : 'border border-[#7ca385]/45 text-[#7ca385]/40'
                 }`}
               >
                 <Check className="w-3.5 h-3.5 stroke-[2.75]" />
@@ -146,7 +146,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
                           isAcc
                             ? 'bg-[#d68563]/18 text-[#d68563]'
-                            : 'bg-[#95c2a0]/18 text-[#95c2a0]'
+                            : 'bg-[#7ca385]/18 text-[#7ca385]'
                         }`}
                       >
                         <Check className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -161,7 +161,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                           </p>
                         )}
                         <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
-                          <span className={isAcc ? 'text-[#d68563]' : 'text-[#95c2a0]'}>
+                          <span className={isAcc ? 'text-[#d68563]' : 'text-[#7ca385]'}>
                             {isAcc ? 'Accomplishment' : 'Pleasure'}
                           </span>
                           <span aria-hidden="true"> · </span>
@@ -207,7 +207,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
         <button
           type="button"
           onClick={() => onQuickLogForDate(dateKey, 'pleasure')}
-          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#95c2a0]/16 border border-[#95c2a0]/35 px-3 py-2.5 text-sm font-semibold text-[#afd6b8] hover:bg-[#95c2a0]/24 active:scale-[0.98] transition whitespace-nowrap"
+          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#7ca385]/16 border border-[#7ca385]/35 px-3 py-2.5 text-sm font-semibold text-[#9fc2a7] hover:bg-[#7ca385]/24 active:scale-[0.98] transition whitespace-nowrap"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Log Pleasure</span>

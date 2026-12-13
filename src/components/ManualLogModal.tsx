@@ -108,7 +108,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   if (!open) return null;
 
   const isAcc = category === 'accomplishment';
-  const accentHex = isAcc ? '#d68563' : '#95c2a0';
+  const accentHex = isAcc ? '#d68563' : '#7ca385';
   const parsedMinutes = Math.max(0, Math.round(Number(minutes) || 0));
   const effectiveTitle = selectedItem ? selectedItem.title : customTitle.trim();
   const canSubmit = effectiveTitle.length > 0 && parsedMinutes >= 1;
@@ -220,7 +220,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                 onClick={() => handleCategorySwitch('pleasure')}
                 className={`min-h-[46px] rounded-xl border text-sm font-semibold transition ${
                   !isAcc
-                    ? 'bg-[#95c2a0] border-[#95c2a0] text-[#12161b]'
+                    ? 'bg-[#7ca385] border-[#7ca385] text-[#12161b]'
                     : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
                 }`}
               >

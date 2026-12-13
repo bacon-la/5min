@@ -231,7 +231,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
         </div>
 
         <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4">
-          <span className="text-xs font-medium text-[#95c2a0]">Pleasure · This Week</span>
+          <span className="text-xs font-medium text-[#7ca385]">Pleasure · This Week</span>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
               {thisWeek.pleMinutes} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
@@ -281,7 +281,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                 <span>Accomplishment</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#95c2a0]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#7ca385]" aria-hidden="true" />
                 <span>Pleasure</span>
               </span>
             </div>
@@ -295,7 +295,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
             <div className="flex items-center gap-3 text-[#c7d0db]">
               <span className="text-[#d68563] font-mono">{activeWeek.accMinutes}m A</span>
               <span aria-hidden="true" className="text-[#556170]">·</span>
-              <span className="text-[#95c2a0] font-mono">{activeWeek.pleMinutes}m P</span>
+              <span className="text-[#7ca385] font-mono">{activeWeek.pleMinutes}m P</span>
               {selectedWeekIndex > 0 && (
                 <>
                   <span aria-hidden="true" className="text-[#556170]">·</span>
@@ -381,7 +381,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                       width={barW}
                       height={pleH}
                       rx="5"
-                      fill="#95c2a0"
+                      fill="#7ca385"
                       opacity={isSelected ? 1 : 0.8}
                     />
                     {/* X-axis label */}
@@ -420,7 +420,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                 <span>Accomplishment</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rotate-45 bg-[#95c2a0]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rotate-45 bg-[#7ca385]" aria-hidden="true" />
                 <span>Pleasure</span>
               </span>
             </div>
@@ -435,7 +435,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                 A: {activeWeek.accAvgDiff !== null ? `${activeWeek.accAvgDiff}/5` : '—'}
               </span>
               <span aria-hidden="true" className="text-[#556170]">·</span>
-              <span className="text-[#95c2a0] font-mono">
+              <span className="text-[#7ca385] font-mono">
                 P: {activeWeek.pleAvgDiff !== null ? `${activeWeek.pleAvgDiff}/5` : '—'}
               </span>
             </div>
@@ -487,7 +487,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                 <polyline
                   key={`ple-seg-${i}`}
                   fill="none"
-                  stroke="#95c2a0"
+                  stroke="#7ca385"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -537,7 +537,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                         width={isSelected ? 10 : 8}
                         height={isSelected ? 10 : 8}
                         transform={`rotate(45 ${plePt.x} ${plePt.y})`}
-                        fill="#95c2a0"
+                        fill="#7ca385"
                         stroke="#192028"
                         strokeWidth="2"
                       />

@@ -70,7 +70,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   if (!timer || hiddenForModal) return null;
 
   const isAcc = timer.category === 'accomplishment';
-  const accentHex = isAcc ? '#d68563' : '#95c2a0';
+  const accentHex = isAcc ? '#d68563' : '#7ca385';
   const displayTitle = timer.title?.trim()
     ? timer.title
     : isAcc
