@@ -55,8 +55,10 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
         if (log.date >= weekStart && log.date <= weekEnd) {
           if (log.category === 'accomplishment') {
             accMinutes += log.minutes;
-            accDiffSum += log.difficulty;
-            accDiffCount += 1;
+            if (log.minutes > 0 || !log.isCompletion) {
+              accDiffSum += log.difficulty;
+              accDiffCount += 1;
+            }
           } else {
             pleMinutes += log.minutes;
             pleDiffSum += log.difficulty;

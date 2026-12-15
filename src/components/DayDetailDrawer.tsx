@@ -79,7 +79,9 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             </p>
             <p className="mt-1 text-xs text-[#9aa6b5]">
               {accEarned
-                ? '5-min checkmark earned'
+                ? accMins >= FIVE_MINUTE_THRESHOLD
+                  ? '5-min checkmark earned'
+                  : 'Task completed · checkmark earned'
                 : `${Math.max(1, FIVE_MINUTE_THRESHOLD - accMins)} min to checkmark`}
             </p>
           </div>
@@ -164,6 +166,12 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                           <span className={isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'}>
                             {isAcc ? 'Accomplishment' : 'Pleasure'}
                           </span>
+                          {log.isCompletion && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="text-[#e6a082]">Completed</span>
+                            </>
+                          )}
                           <span aria-hidden="true"> · </span>
                           <span>{log.minutes} min</span>
                           <span aria-hidden="true"> · </span>

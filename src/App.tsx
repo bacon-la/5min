@@ -3,6 +3,7 @@ import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Plus } from 'lu
 import { BackupBanner } from './components/BackupBanner';
 import { BackupView } from './components/BackupView';
 import { CalendarView } from './components/CalendarView';
+import { CompleteTaskModal } from './components/CompleteTaskModal';
 import { ListsView } from './components/ListsView';
 import { ManualLogModal, ManualLogPreset } from './components/ManualLogModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -10,8 +11,8 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsView } from './components/StatsView';
 import { TimerOverlay } from './components/TimerOverlay';
 import { useAppStore } from './hooks/useAppStore';
-import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD } from './types';
-import { getTodayKey } from './utils/dates';
+import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
+import { formatReadableDate, getTodayKey } from './utils/dates';
 
 const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Calendar', icon: CalendarDays },
@@ -49,6 +50,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [manualLogOpen, setManualLogOpen] = useState(false);
   const [manualLogPreset, setManualLogPreset] = useState<ManualLogPreset | null>(null);
+  const [completingTask, setCompletingTask] = useState<ListItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,9 +91,14 @@ export default function App() {
     note?: string;
     sourceItemId?: string;
     markTaskComplete?: boolean;
+    isCompletion?: boolean;
     fromTimer?: boolean;
   }) => {
     const prevDay = daySummaries[input.date];
+    const prevEarned =
+      input.category === 'accomplishment'
+        ? Boolean(prevDay?.hasAccomplishmentCheck)
+        : Boolean(prevDay?.hasPleasureCheck);
     const prevMins =
       input.category === 'accomplishment'
         ? prevDay?.accomplishmentMinutes ?? 0
@@ -103,22 +110,51 @@ export default function App() {
     }
 
     const newTotal = prevMins + input.minutes;
-    const justEarned = prevMins < FIVE_MINUTE_THRESHOLD && newTotal >= FIVE_MINUTE_THRESHOLD;
+    const isTaskCompletion =
+      input.isCompletion ??
+      Boolean(input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId);
+    const nowEarned =
+      newTotal >= FIVE_MINUTE_THRESHOLD ||
+      (input.category === 'accomplishment' && isTaskCompletion);
+    const justEarned = !prevEarned && nowEarned;
     const label = input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure';
+    const isToday = input.date === getTodayKey();
+    const dateSuffix = isToday ? '' : ` on ${formatReadableDate(input.date)}`;
 
     if (input.markTaskComplete) {
+      const minsPrefix = input.minutes > 0 ? `Logged ${input.minutes}m · ` : '';
       setToast(
         justEarned
-          ? `Logged ${input.minutes}m · Task completed & 5-min checkmark earned!`
-          : `Logged ${input.minutes}m · Task marked complete.`
+          ? `${minsPrefix}Task completed${dateSuffix} & checkmark earned!`
+          : `${minsPrefix}Task marked complete${dateSuffix}.`
       );
     } else {
       setToast(
         justEarned
-          ? `Logged ${input.minutes}m · ${label} 5-minute checkmark earned!`
-          : `Logged ${input.minutes}m of ${label}.`
+          ? `Logged ${input.minutes}m${dateSuffix} · ${label} 5-minute checkmark earned!`
+          : `Logged ${input.minutes}m of ${label}${dateSuffix}.`
       );
     }
+  };
+
+  const handleConfirmCompleteTask = (input: {
+    task: ListItem;
+    minutes: number;
+    date: string;
+    note?: string;
+  }) => {
+    handleSaveLog({
+      date: input.date,
+      category: 'accomplishment',
+      title: input.task.title,
+      minutes: input.minutes,
+      difficulty: input.task.difficulty,
+      note: input.note,
+      sourceItemId: input.task.id,
+      markTaskComplete: true,
+      isCompletion: true,
+    });
+    setCompletingTask(null);
   };
 
   const handleDownloadBackup = () => {
@@ -225,6 +261,7 @@ export default function App() {
             onAddItem={addListItem}
             onUpdateItem={updateListItem}
             onSetTaskCompleted={setTaskCompleted}
+            onRequestCompleteTask={(task) => setCompletingTask(task)}
             onDeleteItem={deleteListItem}
             onStartTimer={startTimer}
             onOpenManualLog={(preset) => openManualLog({ ...preset, date: getTodayKey() })}
@@ -289,6 +326,15 @@ export default function App() {
         onClose={() => setManualLogOpen(false)}
         onSaveLog={handleSaveLog}
         onStartTimerInstead={startTimer}
+      />
+
+      {/* Finite Task Completion Modal (Time Spent + Local Backdating + Optional Note) */}
+      <CompleteTaskModal
+        open={Boolean(completingTask)}
+        task={completingTask}
+        loggedMinutes={completingTask ? itemLoggedMinutes[completingTask.id] ?? 0 : 0}
+        onClose={() => setCompletingTask(null)}
+        onConfirm={handleConfirmCompleteTask}
       />
 
       {/* Active Built-In 5-Minute Timer Overlay */}

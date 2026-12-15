@@ -127,7 +127,12 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
             ? item.date
             : getTodayKey();
-        const minutes = Math.max(1, Math.min(1440, Math.round(Number(item.minutes) || 0)));
+        const rawMinutes = Number(item.minutes);
+        const isCompletion = item.isCompletion === true;
+        const minAllowed = isCompletion ? 0 : 1;
+        const minutes = Number.isFinite(rawMinutes)
+          ? Math.max(minAllowed, Math.min(1440, Math.round(rawMinutes)))
+          : minAllowed;
         const note =
           typeof item.note === 'string' && item.note.trim()
             ? item.note.trim().slice(0, 280)
@@ -141,6 +146,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           difficulty: clamp1To5(item.difficulty, 3),
           note,
           sourceItemId: typeof item.sourceItemId === 'string' ? item.sourceItemId : undefined,
+          isCompletion: isCompletion ? true : undefined,
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
         };
       })
@@ -320,7 +326,11 @@ export function useAppStore() {
     }
 
     for (const s of Object.values(map)) {
-      s.hasAccomplishmentCheck = s.accomplishmentMinutes >= FIVE_MINUTE_THRESHOLD;
+      const hasCompletedAccomplishment = s.logs.some(
+        (l) => l.category === 'accomplishment' && l.isCompletion
+      );
+      s.hasAccomplishmentCheck =
+        s.accomplishmentMinutes >= FIVE_MINUTE_THRESHOLD || hasCompletedAccomplishment;
       s.hasPleasureCheck = s.pleasureMinutes >= FIVE_MINUTE_THRESHOLD;
       s.logs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
@@ -478,21 +488,30 @@ export function useAppStore() {
       note?: string;
       sourceItemId?: string;
       markTaskComplete?: boolean;
+      isCompletion?: boolean;
     }) => {
       const cleanTitle =
         input.title.trim() || (input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure');
-      const cleanMinutes = Math.max(1, Math.min(1440, Math.round(input.minutes)));
+      const isCompletion =
+        input.isCompletion ??
+        Boolean(input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId);
+      const minAllowed = isCompletion ? 0 : 1;
+      const rawMinutes = Number.isFinite(input.minutes) ? Math.round(input.minutes) : minAllowed;
+      const cleanMinutes = Math.max(minAllowed, Math.min(1440, rawMinutes));
+      const cleanDate =
+        input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : getTodayKey();
       const cleanNote = input.note?.trim() ? input.note.trim().slice(0, 280) : undefined;
       const nowIso = new Date().toISOString();
       const newLog: ActivityLog = {
         id: createId('log'),
-        date: input.date || getTodayKey(),
+        date: cleanDate,
         category: input.category,
         title: cleanTitle,
         minutes: cleanMinutes,
         difficulty: input.difficulty,
         note: cleanNote,
         sourceItemId: input.sourceItemId,
+        isCompletion: isCompletion ? true : undefined,
         createdAt: nowIso,
       };
       setData((prev) => ({

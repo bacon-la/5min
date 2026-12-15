@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -29,6 +28,7 @@ interface ListsViewProps {
     updates: { title?: string; difficulty?: Difficulty; repeatable?: boolean; nextStep?: string }
   ) => void;
   onSetTaskCompleted: (id: string, completed: boolean) => void;
+  onRequestCompleteTask: (task: ListItem) => void;
   onDeleteItem: (category: Category, id: string) => void;
   onStartTimer: (input: {
     category: Category;
@@ -53,6 +53,7 @@ interface CategoryColumnProps {
   onAddItem: ListsViewProps['onAddItem'];
   onUpdateItem: ListsViewProps['onUpdateItem'];
   onSetTaskCompleted: ListsViewProps['onSetTaskCompleted'];
+  onRequestCompleteTask: ListsViewProps['onRequestCompleteTask'];
   onDeleteItem: ListsViewProps['onDeleteItem'];
   onStartTimer: ListsViewProps['onStartTimer'];
   onOpenManualLog: ListsViewProps['onOpenManualLog'];
@@ -65,6 +66,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   onAddItem,
   onUpdateItem,
   onSetTaskCompleted,
+  onRequestCompleteTask,
   onDeleteItem,
   onStartTimer,
   onOpenManualLog,
@@ -373,17 +375,6 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0 -mr-1.5 -mt-1">
-            {isFiniteTask && (
-              <button
-                type="button"
-                onClick={() => onSetTaskCompleted(item.id, true)}
-                aria-label={`Mark ${item.title} complete`}
-                title="Mark complete"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-[#d68563]/15 hover:text-[#d68563] transition"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-              </button>
-            )}
             <button
               type="button"
               onClick={() => beginEdit(item)}
@@ -403,8 +394,12 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           </div>
         </div>
 
-        {/* Quick Log Actions */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Quick Log & Completion Actions */}
+        <div
+          className={
+            isFiniteTask ? 'grid grid-cols-2 sm:grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'
+          }
+        >
           <button
             type="button"
             onClick={() =>
@@ -425,6 +420,19 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
             <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
             <span>Start Timer</span>
           </button>
+
+          {isFiniteTask && (
+            <button
+              type="button"
+              onClick={() => onRequestCompleteTask(item)}
+              aria-label={`Mark ${item.title} done`}
+              className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#d68563] border border-[#d68563] px-3 py-2 text-sm font-semibold text-[#12161b] hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap"
+            >
+              <Check className="w-4 h-4 stroke-[2.75] shrink-0" aria-hidden="true" />
+              <span>Done</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() =>
@@ -435,7 +443,9 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 sourceItemId: item.id,
               })
             }
-            className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#12161b] border border-white/[0.1] px-3 py-2 text-sm font-medium text-[#d9e0e8] hover:bg-[#212a34] active:scale-[0.98] transition whitespace-nowrap"
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#12161b] border border-white/[0.1] px-3 py-2 text-sm font-medium text-[#d9e0e8] hover:bg-[#212a34] active:scale-[0.98] transition whitespace-nowrap ${
+              isFiniteTask ? 'col-span-2 sm:col-span-1' : ''
+            }`}
           >
             <Clock className="w-4 h-4 text-[#9aa6b5] shrink-0" aria-hidden="true" />
             <span>Manual Log</span>
@@ -687,6 +697,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onAddItem,
   onUpdateItem,
   onSetTaskCompleted,
+  onRequestCompleteTask,
   onDeleteItem,
   onStartTimer,
   onOpenManualLog,
@@ -753,6 +764,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onAddItem={onAddItem}
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}
+            onRequestCompleteTask={onRequestCompleteTask}
             onDeleteItem={onDeleteItem}
             onStartTimer={onStartTimer}
             onOpenManualLog={onOpenManualLog}
@@ -767,6 +779,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onAddItem={onAddItem}
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}
+            onRequestCompleteTask={onRequestCompleteTask}
             onDeleteItem={onDeleteItem}
             onStartTimer={onStartTimer}
             onOpenManualLog={onOpenManualLog}

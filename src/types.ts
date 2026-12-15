@@ -28,6 +28,8 @@ export interface ActivityLog {
   /** Optional session specifics shown in Daily Zoom-In */
   note?: string;
   sourceItemId?: string;
+  /** True when this log recorded the completion of a finite Accomplishment task */
+  isCompletion?: boolean;
   createdAt: string;
 }
 
