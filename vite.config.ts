@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
-    base: '/5min/',
+    base: process.env.GITHUB_ACTIONS === 'true' ? '/5min/' : '/',
     plugins: [
       react(),
       tailwindcss(),

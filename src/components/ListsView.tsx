@@ -113,8 +113,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   }, [isAcc, items]);
 
   const activeItems = useMemo(
-    () => [...repeatableItems, ...finiteActiveItems],
-    [repeatableItems, finiteActiveItems]
+    () => [...finiteActiveItems, ...repeatableItems],
+    [finiteActiveItems, repeatableItems]
   );
 
   const handleAddSubmit = (e: React.FormEvent) => {
@@ -193,7 +193,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                     Repeatable (keep on list)
                   </span>
                   <span className="block text-[11px] text-[#8492a3]">
-                    Pinned at top and never checked off
+                    Stays on list and is never checked off
                   </span>
                 </div>
                 <button
@@ -458,7 +458,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           </h2>
           <p className="mt-1 text-xs text-[#9aa6b5] leading-relaxed">
             {isAcc
-              ? 'Repeatable routines stay pinned at top; finite tasks track multi-day time until completed.'
+              ? 'Finite tasks track multi-day time until completed; repeatable routines stay underneath.'
               : 'Reusable enjoyable activities. All items stay on your menu whenever you log them.'}
           </p>
         </div>
@@ -510,7 +510,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 </span>
                 <span className="block text-[11px] text-[#8492a3]">
                   {newRepeatable
-                    ? 'Pinned at top and never checked off'
+                    ? 'Stays on list and is never checked off'
                     : 'Finite task · stays until marked complete'}
                 </span>
               </div>
@@ -610,15 +610,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       ) : isAcc && repeatableItems.length > 0 && finiteActiveItems.length > 0 ? (
         <div className="mt-3 space-y-4">
           <div>
-            <p className="text-xs font-medium text-[#8492a3] mb-1">Pinned Repeatable</p>
-            <ul className="divide-y divide-white/[0.07]">
-              {repeatableItems.map(renderItemRow)}
-            </ul>
-          </div>
-          <div className="pt-2 border-t border-white/[0.1]">
             <p className="text-xs font-medium text-[#8492a3] mb-1">Finite Tasks</p>
             <ul className="divide-y divide-white/[0.07]">
               {finiteActiveItems.map(renderItemRow)}
+            </ul>
+          </div>
+          <div className="pt-2 border-t border-white/[0.1]">
+            <p className="text-xs font-medium text-[#8492a3] mb-1">Repeatable</p>
+            <ul className="divide-y divide-white/[0.07]">
+              {repeatableItems.map(renderItemRow)}
             </ul>
           </div>
         </div>

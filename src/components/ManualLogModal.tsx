@@ -243,18 +243,18 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
               <option value={ONE_OFF_VALUE}>One-off activity (type below)</option>
               {isAcc ? (
                 <>
-                  {repeatableTasks.length > 0 && (
-                    <optgroup label="Pinned Repeatable">
-                      {repeatableTasks.map((item) => (
+                  {finiteTasks.length > 0 && (
+                    <optgroup label="Finite Tasks">
+                      {finiteTasks.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.title}
                         </option>
                       ))}
                     </optgroup>
                   )}
-                  {finiteTasks.length > 0 && (
-                    <optgroup label="Finite Tasks">
-                      {finiteTasks.map((item) => (
+                  {repeatableTasks.length > 0 && (
+                    <optgroup label="Repeatable">
+                      {repeatableTasks.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.title}
                         </option>
