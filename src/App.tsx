@@ -227,7 +227,6 @@ export default function App() {
             onSetTaskCompleted={setTaskCompleted}
             onDeleteItem={deleteListItem}
             onStartTimer={startTimer}
-            onJustStartTimer={handleJustStartTimer}
             onOpenManualLog={(preset) => openManualLog({ ...preset, date: getTodayKey() })}
           />
         )}

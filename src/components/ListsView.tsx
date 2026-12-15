@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem } from '../types';
-import { QuickStartBar } from './QuickStartBar';
 
 interface ListsViewProps {
   tasks: ListItem[];
@@ -37,7 +36,6 @@ interface ListsViewProps {
     difficulty?: Difficulty;
     sourceItemId?: string;
   }) => void;
-  onJustStartTimer: (category: Category) => void;
   onOpenManualLog: (preset: {
     category: Category;
     title?: string;
@@ -468,13 +466,13 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           type="button"
           onClick={() => setShowAddForm((v) => !v)}
           style={{
-            backgroundColor: showAddForm ? 'rgba(255,255,255,0.06)' : `${accentHex}24`,
-            borderColor: showAddForm ? 'rgba(255,255,255,0.12)' : `${accentHex}55`,
-            color: showAddForm ? '#f2f4f7' : accentHex,
+            backgroundColor: showAddForm ? 'rgba(255,255,255,0.06)' : accentHex,
+            borderColor: showAddForm ? 'rgba(255,255,255,0.12)' : accentHex,
+            color: showAddForm ? '#f2f4f7' : '#000000',
           }}
-          className="min-h-[44px] px-3.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-3.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap shrink-0"
         >
-          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
           <span>{showAddForm ? 'Cancel' : 'Add'}</span>
         </button>
       </div>
@@ -691,7 +689,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onSetTaskCompleted,
   onDeleteItem,
   onStartTimer,
-  onJustStartTimer,
   onOpenManualLog,
 }) => {
   const [mobileListTab, setMobileListTab] = useState<Category>('accomplishment');
@@ -703,10 +700,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Timer-First "Just Start" Quick Buttons */}
-      <QuickStartBar onJustStart={onJustStartTimer} />
-
-      {/* Toolbar: Mobile Segmented Toggle + One-Off Quick Log */}
+      {/* Toolbar: Mobile Segmented Toggle / Desktop Heading */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div
           className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#192028] border border-white/[0.08] lg:hidden"
@@ -747,15 +741,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
             Pick a specific item to pre-tag your timer, or log minutes directly.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onOpenManualLog({ category: mobileListTab })}
-          className="min-h-[48px] w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-[#3d88ba] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4996ca] active:scale-[0.98] transition whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Manual / One-Off Log</span>
-        </button>
       </div>
 
       {/* Desktop 2-column grid / Mobile active panel */}
