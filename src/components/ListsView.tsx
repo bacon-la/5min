@@ -174,10 +174,10 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
 
     if (isEditing) {
       return (
-        <li key={item.id} className="py-4">
+        <li key={item.id}>
           <form
             onSubmit={(e) => handleEditSave(e, item.id)}
-            className="rounded-xl bg-[#12161b] border border-white/[0.1] p-3.5 space-y-3.5"
+            className="rounded-xl bg-[#12161b] border border-white/[0.12] p-3 space-y-3"
           >
             <input
               type="text"
@@ -185,11 +185,11 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               onChange={(e) => setEditTitle(e.target.value)}
               maxLength={140}
               aria-label="Edit activity name"
-              className="w-full min-h-[44px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7]"
+              className="w-full min-h-[42px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7]"
             />
 
             {isAcc && (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#192028] border border-white/[0.08] px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#192028] border border-white/[0.08] px-3 py-2">
                 <div className="min-w-0">
                   <span className="block text-xs font-medium text-[#f2f4f7]">
                     Repeatable (keep on list)
@@ -203,7 +203,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                   role="switch"
                   aria-checked={editRepeatable}
                   onClick={() => setEditRepeatable((v) => !v)}
-                  className={`min-h-[38px] min-w-[54px] px-3 rounded-lg border text-xs font-semibold transition shrink-0 ${
+                  className={`min-h-[36px] min-w-[52px] px-3 rounded-lg border text-xs font-semibold transition shrink-0 ${
                     editRepeatable
                       ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
                       : 'bg-[#12161b] border-white/[0.1] text-[#9aa6b5]'
@@ -218,7 +218,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               <div>
                 <label
                   htmlFor={`edit-next-step-${item.id}`}
-                  className="block text-xs font-medium text-[#9aa6b5] mb-1.5"
+                  className="block text-xs font-medium text-[#9aa6b5] mb-1"
                 >
                   Next step (optional)
                 </label>
@@ -229,7 +229,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                   onChange={(e) => setEditNextStep(e.target.value)}
                   placeholder="e.g., Open folder and sort top 5 papers"
                   maxLength={200}
-                  className="w-full min-h-[44px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7] placeholder:text-[#6e7b8b]"
+                  className="w-full min-h-[40px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7] placeholder:text-[#6e7b8b]"
                 />
               </div>
             )}
@@ -247,7 +247,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                         ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
                         : undefined
                     }
-                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
+                    className={`min-h-[40px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
                       selected ? '' : 'bg-[#192028] border-white/[0.08] text-[#c7d0db]'
                     }`}
                   >
@@ -257,20 +257,49 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="submit"
-                className="flex-1 min-h-[44px] rounded-xl bg-[#3d88ba] text-sm font-semibold text-white flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-[40px] rounded-xl bg-[#3d88ba] text-sm font-semibold text-white flex items-center justify-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
                 <span>Save</span>
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  onOpenManualLog({
+                    category,
+                    title: item.title,
+                    difficulty: item.difficulty,
+                    sourceItemId: item.id,
+                  });
+                }}
+                title="Manual log for this activity"
+                className="min-h-[40px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#c7d0db] hover:bg-[#212a34] flex items-center gap-1 whitespace-nowrap"
+              >
+                <Clock className="w-3.5 h-3.5 text-[#9aa6b5]" />
+                <span>Log</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setEditingId(null)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#192028] border border-white/[0.08] text-sm text-[#9aa6b5]"
+                className="min-h-[40px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs text-[#9aa6b5] hover:text-[#f2f4f7]"
               >
                 Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  onDeleteItem(category, item.id);
+                }}
+                aria-label={`Delete ${item.title}`}
+                title="Delete item"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7] hover:bg-white/[0.06] transition shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
           </form>
@@ -279,127 +308,128 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     }
 
     return (
-      <li key={item.id} className="py-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-medium text-[#f2f4f7] leading-snug break-words">
+      <li
+        key={item.id}
+        className="rounded-xl bg-[#12161b]/75 border border-white/[0.06] py-2 px-3 flex items-center gap-2.5"
+      >
+        {/* Left: Prominent circular Done button (finite Accomplishment tasks only) */}
+        {isFiniteTask && (
+          <button
+            type="button"
+            onClick={() => onRequestCompleteTask(item)}
+            aria-label={`Mark ${item.title} done`}
+            title="Mark done"
+            className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full border-[1.5px] border-[#d68563] bg-[#d68563]/16 text-[#d68563] hover:bg-[#d68563] hover:text-[#12161b] active:scale-95 transition"
+          >
+            <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+          </button>
+        )}
+
+        {/* Center: Task title + compact inline time badge / metadata / next-step note */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
+            <p className="text-sm font-medium text-[#f2f4f7] leading-snug break-words">
               {item.title}
             </p>
+            {isFiniteTask && loggedMins > 0 && (
+              <span className="font-mono text-[11px] leading-tight text-[#e6a082] tabular-nums whitespace-nowrap">
+                {loggedMins}m logged
+              </span>
+            )}
+          </div>
 
-            {/* Optional editable "Next step" note underneath finite Accomplishment tasks */}
-            {isFiniteTask && (
-              <div className="mt-1.5">
-                {quickNextStepId === item.id ? (
-                  <form
-                    onSubmit={(e) => saveQuickNextStep(e, item.id)}
-                    className="flex items-center gap-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={quickNextStepText}
-                      onChange={(e) => setQuickNextStepText(e.target.value)}
-                      placeholder="Write the tiny next step..."
-                      autoFocus
-                      maxLength={200}
-                      aria-label={`Next step for ${item.title}`}
-                      className="flex-1 min-w-0 min-h-[40px] rounded-lg bg-[#12161b] border border-white/[0.14] px-2.5 text-xs text-[#f2f4f7] placeholder:text-[#6e7b8b]"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Save next step"
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#3d88ba] text-white shrink-0"
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
+          {/* Optional editable "Next step" note underneath finite Accomplishment tasks */}
+          {isFiniteTask && quickNextStepId === item.id ? (
+            <form
+              onSubmit={(e) => saveQuickNextStep(e, item.id)}
+              className="mt-1 flex items-center gap-1"
+            >
+              <input
+                type="text"
+                value={quickNextStepText}
+                onChange={(e) => setQuickNextStepText(e.target.value)}
+                placeholder="Write the tiny next step..."
+                autoFocus
+                maxLength={200}
+                aria-label={`Next step for ${item.title}`}
+                className="flex-1 min-w-0 h-8 rounded-lg bg-[#192028] border border-white/[0.14] px-2 text-xs text-[#f2f4f7] placeholder:text-[#6e7b8b]"
+              />
+              <button
+                type="submit"
+                aria-label="Save next step"
+                className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#3d88ba] text-white shrink-0"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickNextStepId(null)}
+                aria-label="Cancel next step edit"
+                className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#192028] border border-white/[0.08] text-[#9aa6b5] shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
+            <>
+              {isFiniteTask && item.nextStep && (
+                <button
+                  type="button"
+                  onClick={() => beginQuickNextStep(item)}
+                  className="mt-0.5 block max-w-full text-left text-xs leading-tight text-[#b7c2d0] hover:text-[#f2f4f7] transition truncate"
+                  title={item.nextStep}
+                >
+                  <span className="text-[#738294]">Next: </span>
+                  <span className="underline decoration-white/15 underline-offset-2">
+                    {item.nextStep}
+                  </span>
+                </button>
+              )}
+
+              <div className="mt-0.5 text-xs leading-tight text-[#8492a3] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {isAcc && item.repeatable && (
+                  <>
+                    <span className="inline-flex items-center gap-0.5 text-[#d68563]">
+                      <Repeat className="w-3 h-3" aria-hidden="true" />
+                      <span>Repeatable</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span className={accentTextClass}>
+                  {isAcc ? 'Diff' : 'Effort'} {item.difficulty}/5
+                </span>
+                {!isAcc && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{DIFFICULTY_LABELS[item.difficulty]}</span>
+                  </>
+                )}
+                {isFiniteTask && loggedMins === 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-[11px] text-[#6e7b8b]">0m</span>
+                  </>
+                )}
+                {isFiniteTask && !item.nextStep && (
+                  <>
+                    <span aria-hidden="true">·</span>
                     <button
                       type="button"
-                      onClick={() => setQuickNextStepId(null)}
-                      aria-label="Cancel next step edit"
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#12161b] border border-white/[0.08] text-[#9aa6b5] shrink-0"
+                      onClick={() => beginQuickNextStep(item)}
+                      className="text-xs leading-tight text-[#738294] hover:text-[#c7d0db] transition"
                     >
-                      <X className="w-4 h-4" />
+                      + Next step
                     </button>
-                  </form>
-                ) : item.nextStep ? (
-                  <button
-                    type="button"
-                    onClick={() => beginQuickNextStep(item)}
-                    className="group text-left text-xs text-[#c7d0db] hover:text-[#f2f4f7] transition leading-relaxed"
-                  >
-                    <span className="text-[#8492a3]">Next step: </span>
-                    <span className="underline decoration-white/15 underline-offset-2 group-hover:decoration-[#d68563]">
-                      {item.nextStep}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => beginQuickNextStep(item)}
-                    className="text-xs text-[#738294] hover:text-[#c7d0db] transition"
-                  >
-                    + Add next step
-                  </button>
+                  </>
                 )}
               </div>
-            )}
-
-            {/* Clean unboxed metadata row */}
-            <p className="mt-1.5 text-xs text-[#9aa6b5] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              {isAcc && item.repeatable && (
-                <>
-                  <span className="inline-flex items-center gap-1 text-[#d68563]">
-                    <Repeat className="w-3 h-3" aria-hidden="true" />
-                    <span>Repeatable</span>
-                  </span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-              <span className={accentTextClass}>
-                {isAcc ? 'Difficulty' : 'Effort'} {item.difficulty}/5
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{DIFFICULTY_LABELS[item.difficulty]}</span>
-              {isFiniteTask && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={`font-mono ${
-                      loggedMins > 0 ? 'text-[#e6a082]' : 'text-[#6e7b8b]'
-                    }`}
-                  >
-                    {loggedMins}m logged
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0 -mr-1.5 -mt-1">
-            <button
-              type="button"
-              onClick={() => beginEdit(item)}
-              aria-label={`Edit ${item.title}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
-            >
-              <Edit3 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDeleteItem(category, item.id)}
-              aria-label={`Delete ${item.title}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
+            </>
+          )}
         </div>
 
-        {/* Quick Log & Completion Actions */}
-        <div
-          className={
-            isFiniteTask ? 'grid grid-cols-2 sm:grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'
-          }
-        >
+        {/* Right: Compact Start Timer button + Edit icon */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -410,45 +440,25 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 sourceItemId: item.id,
               })
             }
+            aria-label={`Start timer for ${item.title}`}
+            title="Start 5-min timer"
             style={{
               backgroundColor: `${accentHex}1c`,
-              borderColor: `${accentHex}4d`,
+              borderColor: `${accentHex}55`,
               color: accentHex,
             }}
-            className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold hover:brightness-110 active:scale-[0.98] transition whitespace-nowrap"
+            className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg border hover:brightness-110 active:scale-95 transition shrink-0"
           >
-            <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-            <span>Start Timer</span>
+            <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" aria-hidden="true" />
           </button>
-
-          {isFiniteTask && (
-            <button
-              type="button"
-              onClick={() => onRequestCompleteTask(item)}
-              aria-label={`Mark ${item.title} done`}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#d68563] border border-[#d68563] px-3 py-2 text-sm font-semibold text-[#12161b] hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap"
-            >
-              <Check className="w-4 h-4 stroke-[2.75] shrink-0" aria-hidden="true" />
-              <span>Done</span>
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() =>
-              onOpenManualLog({
-                category,
-                title: item.title,
-                difficulty: item.difficulty,
-                sourceItemId: item.id,
-              })
-            }
-            className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#12161b] border border-white/[0.1] px-3 py-2 text-sm font-medium text-[#d9e0e8] hover:bg-[#212a34] active:scale-[0.98] transition whitespace-nowrap ${
-              isFiniteTask ? 'col-span-2 sm:col-span-1' : ''
-            }`}
+            onClick={() => beginEdit(item)}
+            aria-label={`Edit ${item.title}`}
+            title="Edit item"
+            className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
           >
-            <Clock className="w-4 h-4 text-[#9aa6b5] shrink-0" aria-hidden="true" />
-            <span>Manual Log</span>
+            <Edit3 className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </li>
@@ -458,18 +468,18 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   return (
     <section
       aria-label={isAcc ? 'Accomplishment List' : 'Pleasure Menu'}
-      className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5"
+      className="rounded-2xl bg-[#192028] border border-white/[0.08] p-3.5 sm:p-4"
     >
       {/* Section Header */}
-      <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.07]">
-        <div>
-          <h2 className="text-base sm:text-lg font-bold text-[#f2f4f7]">
+      <div className="flex items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.07]">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[#f2f4f7] leading-tight">
             {isAcc ? 'Accomplishment List' : 'Pleasure Menu'}
           </h2>
-          <p className="mt-1 text-xs text-[#9aa6b5] leading-relaxed">
+          <p className="mt-0.5 text-xs text-[#8492a3] leading-tight">
             {isAcc
-              ? 'Finite tasks track multi-day time until completed; repeatable routines stay underneath.'
-              : 'Reusable enjoyable activities. All items stay on your menu whenever you log them.'}
+              ? 'Finite tasks first; repeatable routines underneath.'
+              : 'Reusable enjoyable activities.'}
           </p>
         </div>
         <button
@@ -480,7 +490,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
             borderColor: showAddForm ? 'rgba(255,255,255,0.12)' : accentHex,
             color: showAddForm ? '#f2f4f7' : '#000000',
           }}
-          className="min-h-[44px] px-3.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1 hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap shrink-0"
         >
           {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
           <span>{showAddForm ? 'Cancel' : 'Add'}</span>
@@ -491,7 +501,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       {showAddForm && (
         <form
           onSubmit={handleAddSubmit}
-          className="mt-4 rounded-xl bg-[#12161b] border border-white/[0.08] p-4 space-y-4"
+          className="mt-3 rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5 space-y-3"
         >
           <div>
             <label
@@ -607,7 +617,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
 
       {/* Items List */}
       {activeItems.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-white/[0.1] px-4 py-8 text-center">
+        <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] px-4 py-6 text-center">
           <p className="text-sm text-[#9aa6b5]">
             {isAcc ? 'No active Accomplishment items.' : 'Your Pleasure Menu is empty.'}
           </p>
@@ -618,47 +628,50 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           </p>
         </div>
       ) : isAcc && repeatableItems.length > 0 && finiteActiveItems.length > 0 ? (
-        <div className="mt-3 space-y-4">
+        <div className="mt-2.5 space-y-2.5">
           <div>
-            <p className="text-xs font-medium text-[#8492a3] mb-1">Finite Tasks</p>
-            <ul className="divide-y divide-white/[0.07]">
-              {finiteActiveItems.map(renderItemRow)}
-            </ul>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
+              Finite Tasks
+            </p>
+            <ul className="space-y-1.5">{finiteActiveItems.map(renderItemRow)}</ul>
           </div>
-          <div className="pt-2 border-t border-white/[0.1]">
-            <p className="text-xs font-medium text-[#8492a3] mb-1">Repeatable</p>
-            <ul className="divide-y divide-white/[0.07]">
-              {repeatableItems.map(renderItemRow)}
-            </ul>
+          <div className="pt-2.5 border-t border-white/[0.08]">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
+              Repeatable
+            </p>
+            <ul className="space-y-1.5">{repeatableItems.map(renderItemRow)}</ul>
           </div>
         </div>
       ) : (
-        <ul className="mt-2 divide-y divide-white/[0.07]">{activeItems.map(renderItemRow)}</ul>
+        <ul className="mt-2.5 space-y-1.5">{activeItems.map(renderItemRow)}</ul>
       )}
 
       {/* Completed Finite Tasks Disclosure (Accomplishment only) */}
       {isAcc && completedItems.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-white/[0.08]">
+        <div className="mt-3 pt-2 border-t border-white/[0.08]">
           <button
             type="button"
             onClick={() => setShowCompleted((v) => !v)}
-            className="w-full min-h-[44px] flex items-center justify-between text-xs font-medium text-[#9aa6b5] hover:text-[#f2f4f7] transition"
+            className="w-full min-h-[38px] flex items-center justify-between text-xs font-medium text-[#9aa6b5] hover:text-[#f2f4f7] transition"
           >
             <span>Completed Tasks ({completedItems.length})</span>
             {showCompleted ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </button>
 
           {showCompleted && (
-            <ul className="mt-1 divide-y divide-white/[0.06]">
+            <ul className="mt-1 space-y-1">
               {completedItems.map((item) => {
                 const loggedMins = itemLoggedMinutes[item.id] ?? 0;
                 return (
-                  <li key={item.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm text-[#8492a3] line-through truncate">{item.title}</p>
-                      <p className="text-xs text-[#6e7b8b] font-mono tabular-nums mt-0.5">
-                        {loggedMins}m logged
-                      </p>
+                  <li
+                    key={item.id}
+                    className="rounded-lg bg-[#12161b]/50 py-1.5 px-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex items-baseline gap-2">
+                      <p className="text-xs text-[#8492a3] line-through truncate">{item.title}</p>
+                      <span className="text-[11px] text-[#6e7b8b] font-mono tabular-nums shrink-0">
+                        {loggedMins}m
+                      </span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
@@ -666,17 +679,17 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                         onClick={() => onSetTaskCompleted(item.id, false)}
                         aria-label={`Restore ${item.title}`}
                         title="Restore to active list"
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
+                        className="h-8 w-8 flex items-center justify-center rounded-lg text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
                       >
-                        <RotateCcw className="w-4 h-4" />
+                        <RotateCcw className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteItem('accomplishment', item.id)}
                         aria-label={`Delete ${item.title}`}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
+                        className="h-8 w-8 flex items-center justify-center rounded-lg text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </li>
@@ -710,9 +723,9 @@ export const ListsView: React.FC<ListsViewProps> = ({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Toolbar: Mobile Segmented Toggle / Desktop Heading */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div
           className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#192028] border border-white/[0.08] lg:hidden"
           role="tablist"
@@ -723,7 +736,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             role="tab"
             aria-selected={mobileListTab === 'accomplishment'}
             onClick={() => setMobileListTab('accomplishment')}
-            className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
+            className={`min-h-[40px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
               mobileListTab === 'accomplishment'
                 ? 'bg-[#d68563] text-[#12161b]'
                 : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
@@ -736,7 +749,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             role="tab"
             aria-selected={mobileListTab === 'pleasure'}
             onClick={() => setMobileListTab('pleasure')}
-            className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
+            className={`min-h-[40px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
               mobileListTab === 'pleasure'
                 ? 'bg-[#85ab8e] text-[#12161b]'
                 : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
@@ -747,15 +760,15 @@ export const ListsView: React.FC<ListsViewProps> = ({
         </div>
 
         <div className="hidden lg:block">
-          <h1 className="text-xl font-bold text-[#f2f4f7]">Browse Lists</h1>
+          <h1 className="text-lg font-bold text-[#f2f4f7] leading-tight">Browse Lists</h1>
           <p className="text-xs text-[#9aa6b5] mt-0.5">
-            Pick a specific item to pre-tag your timer, or log minutes directly.
+            Tap play to start a pre-tagged 5-minute timer, or mark finite tasks done on the left.
           </p>
         </div>
       </div>
 
       {/* Desktop 2-column grid / Mobile active panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div className={mobileListTab === 'accomplishment' ? 'block' : 'hidden lg:block'}>
           <CategoryColumn
             category="accomplishment"
