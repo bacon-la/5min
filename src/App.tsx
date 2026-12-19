@@ -35,6 +35,7 @@ export default function App() {
     moveFiniteTask,
     toggleSubtask,
     addSubtask,
+    moveSubtask,
     deleteListItem,
     addLog,
     deleteLog,
@@ -56,6 +57,12 @@ export default function App() {
   const [manualLogPreset, setManualLogPreset] = useState<ManualLogPreset | null>(null);
   const [completingTask, setCompletingTask] = useState<ListItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const activeTimerLinkedItem = activeTimer?.sourceItemId
+    ? (activeTimer.category === 'accomplishment' ? data.tasks : data.pleasureItems).find(
+        (item) => item.id === activeTimer.sourceItemId
+      ) ?? null
+    : null;
 
   useEffect(() => {
     if (!toast) return;
@@ -359,6 +366,7 @@ export default function App() {
       {/* Active Built-In 5-Minute Timer Overlay */}
       <TimerOverlay
         timer={activeTimer}
+        linkedItem={activeTimerLinkedItem}
         hiddenForModal={manualLogOpen && Boolean(manualLogPreset?.fromTimer)}
         soundEnabled={data.settings.timerSoundEnabled}
         onToggleSound={() => updateSettings({ timerSoundEnabled: !data.settings.timerSoundEnabled })}
@@ -366,6 +374,9 @@ export default function App() {
         onUpdateTimer={updateActiveTimer}
         onCancel={cancelTimer}
         onRequestStopAndSave={handleRequestStopAndSaveTimer}
+        onToggleSubtask={toggleSubtask}
+        onAddSubtask={addSubtask}
+        onMoveSubtask={moveSubtask}
       />
 
       {/* Non-blocking Confirmation Toast */}

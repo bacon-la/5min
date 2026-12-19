@@ -137,7 +137,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
         const unshelveDate = repeatable || completed ? undefined : shelved ? rawUnshelveDate : null;
         const rawOrder = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined;
         const order = !repeatable ? (rawOrder ?? finiteOrderFallback++) : undefined;
-        const subtasks = repeatable ? undefined : sanitizeSubtasks(item.subtasks, legacyNextStep);
+        const subtasks = sanitizeSubtasks(item.subtasks, repeatable ? undefined : legacyNextStep);
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId(prefix),
           title: typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '',
@@ -586,7 +586,7 @@ export function useAppStore() {
                 const nextRepeatable =
                   updates.repeatable !== undefined ? updates.repeatable : Boolean(t.repeatable);
                 const rawSubtasks = updates.subtasks !== undefined ? updates.subtasks : t.subtasks;
-                const cleanSubtasks = !nextRepeatable && rawSubtasks
+                const cleanSubtasks = rawSubtasks
                   ? rawSubtasks
                       .map((s) => ({
                         id: s.id || createId('sub'),
@@ -631,10 +631,21 @@ export function useAppStore() {
                 if (p.id !== id) return p;
                 const nextTitle = updates.title !== undefined ? updates.title.trim() : p.title;
                 if (!nextTitle) return p;
+                const rawSubtasks = updates.subtasks !== undefined ? updates.subtasks : p.subtasks;
+                const cleanSubtasks = rawSubtasks
+                  ? rawSubtasks
+                      .map((s) => ({
+                        id: s.id || createId('sub'),
+                        text: s.text.trim().slice(0, 140),
+                        completed: Boolean(s.completed),
+                      }))
+                      .filter((s) => s.text.length > 0)
+                  : undefined;
                 return {
                   ...p,
                   title: nextTitle,
                   difficulty: updates.difficulty ?? p.difficulty,
+                  subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
                   repeatable: true,
                 };
               })
@@ -756,9 +767,8 @@ export function useAppStore() {
   }, []);
 
   const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
-    setData((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) => {
+    const updateItems = (list: ListItem[]) =>
+      list.map((t) => {
         if (t.id !== taskId || !t.subtasks) return t;
         return {
           ...t,
@@ -766,28 +776,58 @@ export function useAppStore() {
             s.id === subtaskId ? { ...s, completed: !s.completed } : s
           ),
         };
-      }),
+      });
+
+    setData((prev) => ({
+      ...prev,
+      tasks: updateItems(prev.tasks),
+      pleasureItems: updateItems(prev.pleasureItems),
     }));
   }, []);
 
   const addSubtask = useCallback((taskId: string, text: string) => {
     const clean = text.trim().slice(0, 140);
     if (!clean) return;
-    setData((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) => {
-        if (t.id !== taskId || t.repeatable) return t;
-        const nextSubtasks: SubtaskItem[] = [
-          ...(t.subtasks ?? []),
-          { id: createId('sub'), text: clean, completed: false },
-        ];
+    const newSub: SubtaskItem = { id: createId('sub'), text: clean, completed: false };
+    const updateItems = (list: ListItem[]) =>
+      list.map((t) => {
+        if (t.id !== taskId) return t;
         return {
           ...t,
-          subtasks: nextSubtasks,
+          subtasks: [...(t.subtasks ?? []), newSub],
         };
-      }),
+      });
+
+    setData((prev) => ({
+      ...prev,
+      tasks: updateItems(prev.tasks),
+      pleasureItems: updateItems(prev.pleasureItems),
     }));
   }, []);
+
+  const moveSubtask = useCallback(
+    (taskId: string, subtaskId: string, direction: 'up' | 'down') => {
+      const updateItems = (list: ListItem[]) =>
+        list.map((t) => {
+          if (t.id !== taskId || !t.subtasks || t.subtasks.length < 2) return t;
+          const idx = t.subtasks.findIndex((s) => s.id === subtaskId);
+          if (idx === -1) return t;
+          const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+          if (targetIdx < 0 || targetIdx >= t.subtasks.length) return t;
+          const next = [...t.subtasks];
+          const [moved] = next.splice(idx, 1);
+          next.splice(targetIdx, 0, moved);
+          return { ...t, subtasks: next };
+        });
+
+      setData((prev) => ({
+        ...prev,
+        tasks: updateItems(prev.tasks),
+        pleasureItems: updateItems(prev.pleasureItems),
+      }));
+    },
+    []
+  );
 
   const deleteListItem = useCallback((category: Category, id: string) => {
     setData((prev) => ({
@@ -1071,6 +1111,7 @@ export function useAppStore() {
     moveFiniteTask,
     toggleSubtask,
     addSubtask,
+    moveSubtask,
     deleteListItem,
     addLog,
     deleteLog,

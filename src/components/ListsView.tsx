@@ -263,7 +263,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       repeatable: isAcc ? editRepeatable : true,
       shelved: isAcc && !editRepeatable ? editShelved : false,
       unshelveDate: cleanUnshelveDate,
-      subtasks: isAcc && !editRepeatable ? finalSubtasks : [],
+      subtasks: finalSubtasks,
     });
     setEditingId(null);
   };
@@ -291,7 +291,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     const isFiniteTask = isAcc && !item.repeatable;
     const loggedMins = itemLoggedMinutes[item.id] ?? 0;
     const finiteIndex = isFiniteTask ? finiteActiveItems.findIndex((t) => t.id === item.id) : -1;
-    const subtasks = isFiniteTask && item.subtasks ? item.subtasks : [];
+    const subtasks = item.subtasks ?? [];
     const showReorderControls =
       effectiveReordering && isFiniteTask && !item.shelved && !item.completed && finiteIndex !== -1;
 
@@ -450,8 +450,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               </div>
             )}
 
-            {/* Lightweight Sub-items editor (finite Accomplishment tasks only) */}
-            {isAcc && !editRepeatable && (
+            {/* Lightweight Sub-items editor (finite Accomplishment tasks, or any item that already has subtasks) */}
+            {((isAcc && !editRepeatable) || editSubtasks.length > 0) && (
               <div className="space-y-1.5">
                 <label
                   htmlFor={`edit-subtask-${item.id}`}
@@ -611,7 +611,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     }
 
     const showSubtaskArea =
-      isFiniteTask && (subtasks.length > 0 || quickSubtaskTaskId === item.id);
+      subtasks.length > 0 || (isFiniteTask && quickSubtaskTaskId === item.id);
 
     return (
       <li
@@ -752,7 +752,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
 
         {/* Lightweight Sub-Items (hidden completely when none exist) */}
         {showSubtaskArea && (
-          <div className="mt-1.5 pl-[42px] pr-1 space-y-1">
+          <div className={`mt-1.5 ${isFiniteTask ? 'pl-[42px]' : 'pl-1'} pr-1 space-y-1`}>
             {subtasks.length > 0 && (
               <ul className="space-y-0.5">
                 {subtasks.map((sub) => (
@@ -766,10 +766,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                     >
                       <span
                         aria-hidden="true"
+                        style={
+                          sub.completed
+                            ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
+                            : undefined
+                        }
                         className={`mt-[1px] h-3.5 w-3.5 shrink-0 rounded-[4px] border flex items-center justify-center transition ${
                           sub.completed
-                            ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                            : 'border-white/30 bg-transparent group-hover:border-[#d68563]/70'
+                            ? ''
+                            : 'border-white/30 bg-transparent group-hover:border-white/55'
                         }`}
                       >
                         {sub.completed && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
