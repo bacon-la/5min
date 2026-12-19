@@ -294,11 +294,12 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
               />
 
               {/* Quick-tap preset chips */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mt-2.5">
                 {[
                   { label: 'Tomorrow', value: tomorrowKey },
                   { label: '+3 days', value: plus3DaysKey },
                   { label: '+1 week', value: plus1WeekKey },
+                  { label: '+2 weeks', value: addDays(todayKey, 14) },
                   { label: 'No date', value: '' },
                 ].map((preset) => {
                   const selected = unshelveDate === preset.value;
@@ -307,7 +308,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
                       key={preset.label}
                       type="button"
                       onClick={() => setUnshelveDate(preset.value)}
-                      className={`min-h-[42px] rounded-xl border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
+                      className={`min-h-[40px] px-1.5 rounded-xl border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
                         selected
                           ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
                           : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'

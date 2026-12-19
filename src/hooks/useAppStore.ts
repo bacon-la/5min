@@ -133,13 +133,15 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           typeof item.nextStep === 'string' && item.nextStep.trim()
             ? item.nextStep.trim().slice(0, 200)
             : undefined;
+        const allowLater = prefix === 'task';
         const completed = !repeatable && item.completed === true;
-        const shelved = !repeatable && !completed && item.shelved === true;
+        const shelved = allowLater && !completed && item.shelved === true;
         const rawUnshelveDate =
           typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate)
             ? item.unshelveDate
             : null;
-        const unshelveDate = repeatable || completed ? undefined : shelved ? rawUnshelveDate : null;
+        const unshelveDate =
+          allowLater && !completed ? (shelved ? rawUnshelveDate : null) : undefined;
         const rawOrder = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined;
         const order = !repeatable || orderAllItems ? (rawOrder ?? orderFallback++) : undefined;
         const subtasks = sanitizeSubtasks(item.subtasks, repeatable ? undefined : legacyNextStep);
@@ -149,7 +151,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           difficulty: clamp1To5(item.difficulty, 3),
           repeatable,
           subtasks,
-          shelved: repeatable ? undefined : shelved,
+          shelved: allowLater ? shelved : undefined,
           unshelveDate,
           order,
           completed,
@@ -266,27 +268,31 @@ function applyAutoUnshelve(
   tasks: ListItem[],
   todayKey: string
 ): { tasks: ListItem[]; changed: boolean } {
-  const dueTasks: ListItem[] = [];
+  const dueFinite: ListItem[] = [];
+  const dueRepeatableIds = new Set<string>();
   for (const t of tasks) {
     if (
-      !t.repeatable &&
       !t.completed &&
       t.shelved &&
       typeof t.unshelveDate === 'string' &&
       /^\d{4}-\d{2}-\d{2}$/.test(t.unshelveDate) &&
       t.unshelveDate <= todayKey
     ) {
-      dueTasks.push(t);
+      if (t.repeatable) {
+        dueRepeatableIds.add(t.id);
+      } else {
+        dueFinite.push(t);
+      }
     }
   }
-  if (dueTasks.length === 0) {
+  if (dueFinite.length === 0 && dueRepeatableIds.size === 0) {
     return { tasks, changed: false };
   }
 
-  const dueIds = new Set(dueTasks.map((t) => t.id));
+  const dueFiniteIds = new Set(dueFinite.map((t) => t.id));
   const existingActiveFinite = tasks
     .map((t, index) => ({ t, index }))
-    .filter(({ t }) => !t.repeatable && !t.completed && !t.shelved && !dueIds.has(t.id))
+    .filter(({ t }) => !t.repeatable && !t.completed && !t.shelved && !dueFiniteIds.has(t.id))
     .sort((a, b) => {
       const oa = typeof a.t.order === 'number' ? a.t.order : Number.MAX_SAFE_INTEGER;
       const ob = typeof b.t.order === 'number' ? b.t.order : Number.MAX_SAFE_INTEGER;
@@ -294,26 +300,32 @@ function applyAutoUnshelve(
     })
     .map(({ t }) => t);
 
-  const promotedTasks: ListItem[] = dueTasks.map((t, idx) => ({
+  const promotedFinite: ListItem[] = dueFinite.map((t, idx) => ({
     ...t,
     shelved: false,
     unshelveDate: null,
     order: idx,
   }));
 
-  const shiftedActive: ListItem[] = existingActiveFinite.map((t, idx) => ({
+  const shiftedActiveFinite: ListItem[] = existingActiveFinite.map((t, idx) => ({
     ...t,
-    order: promotedTasks.length + idx,
+    order: promotedFinite.length + idx,
   }));
 
   const handledIds = new Set([
-    ...promotedTasks.map((t) => t.id),
-    ...shiftedActive.map((t) => t.id),
+    ...promotedFinite.map((t) => t.id),
+    ...shiftedActiveFinite.map((t) => t.id),
   ]);
-  const others = tasks.filter((t) => !handledIds.has(t.id));
+  const others = tasks
+    .filter((t) => !handledIds.has(t.id))
+    .map((t) =>
+      dueRepeatableIds.has(t.id)
+        ? { ...t, shelved: false, unshelveDate: null }
+        : t
+    );
 
   return {
-    tasks: [...promotedTasks, ...shiftedActive, ...others],
+    tasks: [...promotedFinite, ...shiftedActiveFinite, ...others],
     changed: true,
   };
 }
@@ -558,7 +570,8 @@ export function useAppStore() {
           difficulty: input.difficulty,
           repeatable: isRepeatable,
           subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
-          shelved: isRepeatable ? undefined : false,
+          shelved: false,
+          unshelveDate: null,
           order: isRepeatable ? undefined : minOrder - 1,
           completed: false,
           createdAt: new Date().toISOString(),
@@ -606,7 +619,7 @@ export function useAppStore() {
                       .filter((s) => s.text.length > 0)
                   : undefined;
                 const nextCompleted = nextRepeatable ? false : t.completed;
-                const nextShelved = nextRepeatable || nextCompleted
+                const nextShelved = nextCompleted
                   ? false
                   : updates.shelved !== undefined
                   ? updates.shelved
@@ -614,13 +627,22 @@ export function useAppStore() {
                 const rawDate =
                   updates.unshelveDate !== undefined ? updates.unshelveDate : t.unshelveDate;
                 const nextUnshelveDate =
-                  !nextRepeatable && !nextCompleted && nextShelved
+                  !nextCompleted && nextShelved
                     ? typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
                       ? rawDate
                       : null
-                    : nextRepeatable || nextCompleted
+                    : nextCompleted
                     ? undefined
                     : null;
+                const isRestoringFinite = Boolean(t.shelved) && !nextShelved && !nextRepeatable && !nextCompleted;
+                const minFiniteOrder = isRestoringFinite
+                  ? prev.tasks
+                      .filter((item) => item.id !== id && !item.repeatable && !item.completed && !item.shelved)
+                      .reduce(
+                        (min, item) => (typeof item.order === 'number' ? Math.min(min, item.order) : min),
+                        0
+                      )
+                  : undefined;
                 return {
                   ...t,
                   title: nextTitle,
@@ -628,8 +650,9 @@ export function useAppStore() {
                   repeatable: nextRepeatable,
                   nextStep: undefined,
                   subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
-                  shelved: nextRepeatable ? undefined : nextShelved,
+                  shelved: nextShelved,
                   unshelveDate: nextUnshelveDate,
+                  order: isRestoringFinite ? (minFiniteOrder ?? 0) - 1 : nextRepeatable ? undefined : t.order,
                   completed: nextCompleted,
                   completedAt: nextRepeatable ? undefined : t.completedAt,
                 };
@@ -689,20 +712,48 @@ export function useAppStore() {
           : null;
 
       setData((prev) => {
-        const activeFinite = prev.tasks.filter((t) => !t.repeatable && !t.completed && !t.shelved);
-        const maxOrder = activeFinite.reduce(
-          (max, t) => (typeof t.order === 'number' ? Math.max(max, t.order) : max),
-          -1
-        );
+        const target = prev.tasks.find((t) => t.id === id);
+        if (!target || target.completed) return prev;
+
+        // Restoring a finite task puts it at the top of FINITE TASKS
+        if (!shelved && !target.repeatable) {
+          const existingActiveFinite = prev.tasks
+            .map((t, index) => ({ t, index }))
+            .filter(({ t }) => t.id !== id && !t.repeatable && !t.completed && !t.shelved)
+            .sort((a, b) => {
+              const oa = typeof a.t.order === 'number' ? a.t.order : Number.MAX_SAFE_INTEGER;
+              const ob = typeof b.t.order === 'number' ? b.t.order : Number.MAX_SAFE_INTEGER;
+              return oa !== ob ? oa - ob : a.index - b.index;
+            })
+            .map(({ t }) => t);
+
+          const restored: ListItem = {
+            ...target,
+            shelved: false,
+            unshelveDate: null,
+            order: 0,
+          };
+          const shiftedActive: ListItem[] = existingActiveFinite.map((t, idx) => ({
+            ...t,
+            order: idx + 1,
+          }));
+          const handledIds = new Set([restored.id, ...shiftedActive.map((t) => t.id)]);
+          const others = prev.tasks.filter((t) => !handledIds.has(t.id));
+
+          return {
+            ...prev,
+            tasks: [restored, ...shiftedActive, ...others],
+          };
+        }
+
         return {
           ...prev,
           tasks: prev.tasks.map((t) => {
-            if (t.id !== id || t.repeatable || t.completed) return t;
+            if (t.id !== id || t.completed) return t;
             return {
               ...t,
               shelved,
               unshelveDate: shelved ? cleanUnshelveDate : null,
-              order: !shelved && typeof t.order !== 'number' ? maxOrder + 1 : t.order,
             };
           }),
         };
@@ -887,6 +938,8 @@ export function useAppStore() {
       note?: string;
       sourceItemId?: string;
       markTaskComplete?: boolean;
+      moveTaskToLater?: boolean;
+      unshelveDate?: string | null;
       isCompletion?: boolean;
     }) => {
       const cleanTitle =
@@ -900,6 +953,12 @@ export function useAppStore() {
       const cleanDate =
         input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : getTodayKey();
       const cleanNote = input.note?.trim() ? input.note.trim().slice(0, 280) : undefined;
+      const cleanUnshelveDate =
+        input.moveTaskToLater &&
+        typeof input.unshelveDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate)
+          ? input.unshelveDate
+          : null;
       const nowIso = new Date().toISOString();
       const newLog: ActivityLog = {
         id: createId('log'),
@@ -917,12 +976,20 @@ export function useAppStore() {
         ...prev,
         logs: [newLog, ...prev.logs],
         tasks:
-          input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId
-            ? prev.tasks.map((t) =>
-                t.id === input.sourceItemId && !t.repeatable
-                  ? { ...t, completed: true, shelved: false, unshelveDate: null, completedAt: nowIso }
-                  : t
-              )
+          input.category === 'accomplishment' && input.sourceItemId
+            ? input.markTaskComplete
+              ? prev.tasks.map((t) =>
+                  t.id === input.sourceItemId && !t.repeatable
+                    ? { ...t, completed: true, shelved: false, unshelveDate: null, completedAt: nowIso }
+                    : t
+                )
+              : input.moveTaskToLater
+              ? prev.tasks.map((t) =>
+                  t.id === input.sourceItemId && !t.completed
+                    ? { ...t, shelved: true, unshelveDate: cleanUnshelveDate }
+                    : t
+                )
+              : prev.tasks
             : prev.tasks,
         backup: {
           ...prev.backup,

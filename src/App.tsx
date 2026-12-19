@@ -103,6 +103,8 @@ export default function App() {
     note?: string;
     sourceItemId?: string;
     markTaskComplete?: boolean;
+    moveTaskToLater?: boolean;
+    unshelveDate?: string | null;
     isCompletion?: boolean;
     fromTimer?: boolean;
   }) => {
@@ -139,6 +141,16 @@ export default function App() {
         justEarned
           ? `${minsPrefix}Task completed${dateSuffix} & checkmark earned!`
           : `${minsPrefix}Task marked complete${dateSuffix}.`
+      );
+    } else if (input.moveTaskToLater) {
+      const returnSuffix =
+        typeof input.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate)
+          ? ` (returns ${formatShortWeekLabel(input.unshelveDate)})`
+          : '';
+      setToast(
+        justEarned
+          ? `Logged ${input.minutes}m${dateSuffix} · Checkmark earned & moved to Later${returnSuffix}!`
+          : `Logged ${input.minutes}m${dateSuffix} & moved to Later${returnSuffix}.`
       );
     } else {
       setToast(

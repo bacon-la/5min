@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Play, X } from 'lucide-react';
+import { Archive, Calendar, Check, Play, X } from 'lucide-react';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem } from '../types';
-import { getTodayKey } from '../utils/dates';
+import { addDays, formatReadableDate, formatShortWeekLabel, getTodayKey } from '../utils/dates';
 
 export interface ManualLogPreset {
   category: Category;
@@ -28,6 +28,8 @@ interface ManualLogModalProps {
     note?: string;
     sourceItemId?: string;
     markTaskComplete?: boolean;
+    moveTaskToLater?: boolean;
+    unshelveDate?: string | null;
     fromTimer?: boolean;
   }) => void;
   onStartTimerInstead: (input: {
@@ -57,11 +59,12 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const [minutes, setMinutes] = useState<string>('10');
   const [difficulty, setDifficulty] = useState<Difficulty>(3);
   const [note, setNote] = useState('');
-  const [markTaskComplete, setMarkTaskComplete] = useState(false);
+  const [taskAction, setTaskAction] = useState<'keep' | 'later' | 'done'>('keep');
+  const [unshelveDate, setUnshelveDate] = useState('');
   const [date, setDate] = useState<string>(getTodayKey());
 
   const activeTasks = useMemo(
-    () => tasks.filter((t) => t.repeatable || (!t.completed && !t.shelved)),
+    () => tasks.filter((t) => !t.completed && !t.shelved),
     [tasks]
   );
   const repeatableTasks = useMemo(
@@ -103,7 +106,8 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     setDate(preset?.date ?? getTodayKey());
     setMinutes(String(preset?.minutes ?? 10));
     setNote('');
-    setMarkTaskComplete(false);
+    setTaskAction('keep');
+    setUnshelveDate('');
 
     const listForCat = cat === 'accomplishment' ? activeTasks : sortedPleasureItems;
     const matched = preset?.sourceItemId
@@ -134,21 +138,27 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const parsedMinutes = Math.max(0, Math.round(Number(minutes) || 0));
   const effectiveTitle = selectedItem ? selectedItem.title : customTitle.trim();
   const canSubmit = effectiveTitle.length > 0 && parsedMinutes >= 1;
-  const showCompleteCheckbox = Boolean(
-    isAcc && selectedItem && !selectedItem.repeatable
-  );
+  const showTaskActionSelector = Boolean(isAcc && selectedItem);
+  const canMarkDone = Boolean(isAcc && selectedItem && !selectedItem.repeatable);
+  const effectiveTaskAction: 'keep' | 'later' | 'done' =
+    taskAction === 'done' && !canMarkDone ? 'keep' : taskAction;
+
+  const todayKey = getTodayKey();
+  const hasValidUnshelveDate = /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate);
 
   const handleCategorySwitch = (nextCategory: Category) => {
     if (nextCategory === category) return;
     setCategory(nextCategory);
     setSelectedItemId(ONE_OFF_VALUE);
-    setMarkTaskComplete(false);
+    setTaskAction('keep');
+    setUnshelveDate('');
     setDifficulty(nextCategory === 'pleasure' ? 2 : 3);
   };
 
   const handleActivityChange = (nextValue: string) => {
     setSelectedItemId(nextValue);
-    setMarkTaskComplete(false);
+    setTaskAction('keep');
+    setUnshelveDate('');
     if (nextValue === ONE_OFF_VALUE) {
       setCustomTitle('');
       return;
@@ -163,6 +173,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
+    const isMovingToLater = showTaskActionSelector && effectiveTaskAction === 'later';
     onSaveLog({
       date,
       category,
@@ -171,7 +182,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
       difficulty,
       note: note.trim() || undefined,
       sourceItemId: selectedItem?.id,
-      markTaskComplete: showCompleteCheckbox && markTaskComplete,
+      markTaskComplete: canMarkDone && effectiveTaskAction === 'done',
+      moveTaskToLater: isMovingToLater,
+      unshelveDate: isMovingToLater ? (hasValidUnshelveDate ? unshelveDate : null) : undefined,
       fromTimer: preset?.fromTimer,
     });
     onClose();
@@ -328,36 +341,127 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
             />
           </div>
 
-          {/* Mark Task Complete checkbox (ONLY shown when a finite Accomplishment task is selected) */}
-          {showCompleteCheckbox && (
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={markTaskComplete}
-              onClick={() => setMarkTaskComplete((v) => !v)}
-              className={`w-full min-h-[52px] rounded-xl border px-3.5 py-2.5 flex items-center gap-3 text-left transition ${
-                markTaskComplete
-                  ? 'bg-[#d68563]/16 border-[#d68563]/55 text-[#f2f4f7]'
-                  : 'bg-[#12161b] border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34]'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
-                  markTaskComplete
-                    ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                    : 'border-white/30 bg-transparent'
-                }`}
-              >
-                {markTaskComplete && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          {/* Three-Option Task Action Selector (Accomplishment linked to a task) */}
+          {showTaskActionSelector && (
+            <div className="space-y-2.5">
+              <span className="block text-xs font-medium text-[#9aa6b5]">
+                After logging this session
               </span>
-              <div className="min-w-0">
-                <span className="block text-sm font-medium leading-tight">Mark task complete</span>
-                <span className="block text-xs text-[#9aa6b5] mt-0.5">
-                  Moves this task off your active Accomplishment list
-                </span>
+              <div
+                className={`grid ${canMarkDone ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08]`}
+                role="radiogroup"
+                aria-label="Task action after logging"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveTaskAction === 'keep'}
+                  onClick={() => setTaskAction('keep')}
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                    effectiveTaskAction === 'keep'
+                      ? 'bg-[#d68563] text-[#12161b]'
+                      : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
+                  }`}
+                >
+                  Keep Active
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveTaskAction === 'later'}
+                  onClick={() => setTaskAction('later')}
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                    effectiveTaskAction === 'later'
+                      ? 'bg-[#d68563] text-[#12161b]'
+                      : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Move to Later</span>
+                </button>
+                {canMarkDone && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={effectiveTaskAction === 'done'}
+                    onClick={() => setTaskAction('done')}
+                    className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                      effectiveTaskAction === 'done'
+                        ? 'bg-[#d68563] text-[#12161b]'
+                        : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[2.75] shrink-0" aria-hidden="true" />
+                    <span>Mark Done</span>
+                  </button>
+                )}
               </div>
-            </button>
+
+              {effectiveTaskAction === 'later' && (
+                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="session-unshelve-date"
+                      className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1.5"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-[#8492a3]" aria-hidden="true" />
+                      <span>Reappear date (optional)</span>
+                    </label>
+                    <span className="text-xs text-[#c7d0db] tabular-nums">
+                      {hasValidUnshelveDate
+                        ? `Returns ${formatShortWeekLabel(unshelveDate)}`
+                        : 'Indefinite'}
+                    </span>
+                  </div>
+
+                  <input
+                    id="session-unshelve-date"
+                    type="date"
+                    value={unshelveDate}
+                    onChange={(e) => setUnshelveDate(e.target.value)}
+                    className="w-full min-h-[42px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+                  />
+
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                    {[
+                      { label: 'Tomorrow', value: addDays(todayKey, 1) },
+                      { label: '+3 days', value: addDays(todayKey, 3) },
+                      { label: '+1 week', value: addDays(todayKey, 7) },
+                      { label: '+2 weeks', value: addDays(todayKey, 14) },
+                      { label: 'No date', value: '' },
+                    ].map((chip) => {
+                      const selected = unshelveDate === chip.value;
+                      return (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => setUnshelveDate(chip.value)}
+                          className={`min-h-[36px] px-1.5 rounded-lg border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
+                            selected
+                              ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                              : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] text-[#8492a3] leading-relaxed">
+                    {hasValidUnshelveDate
+                      ? `Saves this session first, then hides the task in Later until ${formatReadableDate(unshelveDate)}.`
+                      : 'Saves this session first, then moves the task to Later until you restore it.'}
+                  </p>
+                </div>
+              )}
+
+              {effectiveTaskAction === 'done' && (
+                <p className="text-[11px] text-[#8492a3] px-0.5">
+                  Saves this session and moves the task to Completed Tasks.
+                </p>
+              )}
+            </div>
           )}
 
           {/* Minutes Input + Quick Presets */}
@@ -458,7 +562,11 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
               disabled={!canSubmit}
               className="w-full min-h-[48px] rounded-xl bg-[#3d88ba] text-sm font-semibold text-white hover:bg-[#4996ca] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99] transition"
             >
-              Save {parsedMinutes > 0 ? `${parsedMinutes} min` : 'Session'}
+              {showTaskActionSelector && effectiveTaskAction === 'later'
+                ? `Save ${parsedMinutes > 0 ? `${parsedMinutes}m` : 'Session'} & Move to Later`
+                : showTaskActionSelector && effectiveTaskAction === 'done'
+                ? `Save ${parsedMinutes > 0 ? `${parsedMinutes}m` : 'Session'} & Mark Done`
+                : `Save ${parsedMinutes > 0 ? `${parsedMinutes} min` : 'Session'}`}
             </button>
 
             {!preset?.fromTimer && date === getTodayKey() && (

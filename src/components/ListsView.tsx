@@ -160,12 +160,12 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     const shv: ListItem[] = [];
     const comp: ListItem[] = [];
     for (const item of items) {
-      if (item.repeatable) {
-        rep.push(item);
-      } else if (item.completed) {
+      if (item.completed && !item.repeatable) {
         comp.push(item);
       } else if (item.shelved) {
         shv.push(item);
+      } else if (item.repeatable) {
+        rep.push(item);
       } else {
         fin.push(item);
       }
@@ -256,7 +256,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
         ]
       : editSubtasks;
     const cleanUnshelveDate =
-      isAcc && !editRepeatable && editShelved && /^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
+      isAcc && editShelved && /^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
         ? editUnshelveDate
         : null;
 
@@ -264,7 +264,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       title: editTitle,
       difficulty: editDifficulty,
       repeatable: isAcc ? editRepeatable : true,
-      shelved: isAcc && !editRepeatable ? editShelved : false,
+      shelved: isAcc ? editShelved : false,
       unshelveDate: cleanUnshelveDate,
       subtasks: finalSubtasks,
     });
@@ -328,11 +328,11 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               className="w-full min-h-[42px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7]"
             />
 
-            {/* Priority reorder & Move to Later controls (finite Accomplishment tasks only) */}
-            {isAcc && !editRepeatable && (
+            {/* Priority reorder (finite only) & Move to Later controls (all Accomplishment tasks) */}
+            {isAcc && (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {!editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
+                  {!editRepeatable && !editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
                     <>
                       <button
                         type="button"
@@ -388,7 +388,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                   </button>
                 </div>
 
-                {/* Optional Auto-Return Date editor when task is shelved */}
+                {/* Optional Reappear Date editor when task is shelved */}
                 {editShelved && (
                   <div className="rounded-xl bg-[#192028] border border-white/[0.08] p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -397,7 +397,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                         className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1"
                       >
                         <Calendar className="w-3.5 h-3.5 text-[#8492a3]" aria-hidden="true" />
-                        <span>Auto-return date (optional)</span>
+                        <span>Reappear date (optional)</span>
                       </label>
                       <span className="text-[11px] text-[#c7d0db] tabular-nums">
                         {/^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
@@ -412,11 +412,12 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                       onChange={(e) => setEditUnshelveDate(e.target.value)}
                       className="w-full min-h-[38px] rounded-lg bg-[#12161b] border border-white/[0.12] px-2.5 text-xs text-[#f2f4f7] tabular-nums [color-scheme:dark]"
                     />
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                       {[
                         { label: 'Tomorrow', value: addDays(getTodayKey(), 1) },
                         { label: '+3 days', value: addDays(getTodayKey(), 3) },
                         { label: '+1 week', value: addDays(getTodayKey(), 7) },
+                        { label: '+2 weeks', value: addDays(getTodayKey(), 14) },
                         { label: 'No date', value: '' },
                       ].map((preset) => {
                         const selected = editUnshelveDate === preset.value;
@@ -425,7 +426,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                             key={preset.label}
                             type="button"
                             onClick={() => setEditUnshelveDate(preset.value)}
-                            className={`min-h-[32px] rounded-lg border text-[11px] font-medium transition whitespace-nowrap ${
+                            className={`min-h-[32px] px-1 rounded-lg border text-[11px] font-medium transition whitespace-nowrap ${
                               selected
                                 ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
                                 : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
@@ -627,8 +628,9 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       );
     }
 
+    const incompleteSubtasks = subtasks.filter((s) => !s.completed);
     const showSubtaskArea =
-      subtasks.length > 0 || (isFiniteTask && quickSubtaskTaskId === item.id);
+      incompleteSubtasks.length > 0 || (isFiniteTask && quickSubtaskTaskId === item.id);
 
     return (
       <li
@@ -771,42 +773,25 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           )}
         </div>
 
-        {/* Lightweight Sub-Items (hidden completely when none exist) */}
+        {/* Lightweight Sub-Items (only incomplete items shown; hidden completely when none remain) */}
         {showSubtaskArea && (
           <div className={`mt-1.5 ${isFiniteTask ? 'pl-[42px]' : 'pl-1'} pr-1 space-y-1`}>
-            {subtasks.length > 0 && (
+            {incompleteSubtasks.length > 0 && (
               <ul className="space-y-0.5">
-                {subtasks.map((sub) => (
+                {incompleteSubtasks.map((sub) => (
                   <li key={sub.id}>
                     <button
                       type="button"
                       onClick={() => onToggleSubtask(item.id, sub.id)}
                       role="checkbox"
-                      aria-checked={sub.completed}
+                      aria-checked={false}
                       className="group w-full flex items-start gap-2 py-0.5 text-left rounded hover:bg-white/[0.03] transition"
                     >
                       <span
                         aria-hidden="true"
-                        style={
-                          sub.completed
-                            ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
-                            : undefined
-                        }
-                        className={`mt-[1px] h-3.5 w-3.5 shrink-0 rounded-[4px] border flex items-center justify-center transition ${
-                          sub.completed
-                            ? ''
-                            : 'border-white/30 bg-transparent group-hover:border-white/55'
-                        }`}
-                      >
-                        {sub.completed && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
-                      </span>
-                      <span
-                        className={`text-xs leading-tight break-words transition ${
-                          sub.completed
-                            ? 'line-through text-[#6e7b8b]'
-                            : 'text-[#c7d0db] group-hover:text-[#f2f4f7]'
-                        }`}
-                      >
+                        className="mt-[1px] h-3.5 w-3.5 shrink-0 rounded-[4px] border border-white/30 bg-transparent group-hover:border-white/55 flex items-center justify-center transition"
+                      />
+                      <span className="text-xs leading-tight break-words text-[#c7d0db] group-hover:text-[#f2f4f7] transition">
                         {sub.text}
                       </span>
                     </button>
@@ -1160,8 +1145,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                           </span>
                         )}
                       </div>
-                      {(hasReturnDate || subCount > 0) && (
+                      {(item.repeatable || hasReturnDate || subCount > 0) && (
                         <p className="mt-0.5 text-[11px] text-[#6e7b8b] leading-tight flex flex-wrap items-center gap-x-1.5">
+                          {item.repeatable && (
+                            <span className="inline-flex items-center gap-0.5 text-[#d68563]/85">
+                              <Repeat className="w-3 h-3" aria-hidden="true" />
+                              <span>Repeatable</span>
+                            </span>
+                          )}
+                          {item.repeatable && (hasReturnDate || subCount > 0) && <span aria-hidden="true">·</span>}
                           {hasReturnDate && (
                             <span className="text-[#8ea9bf] tabular-nums">
                               Returns {formatShortWeekLabel(item.unshelveDate!)}
@@ -1295,7 +1287,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   const [mobileListTab, setMobileListTab] = useState<Category>('accomplishment');
 
   const activeTaskCount = useMemo(
-    () => tasks.filter((t) => t.repeatable || (!t.completed && !t.shelved)).length,
+    () => tasks.filter((t) => !t.completed && !t.shelved).length,
     [tasks]
   );
 
