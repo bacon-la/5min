@@ -17,13 +17,21 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { PleasureItemStats } from '../hooks/useAppStore';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem, SubtaskItem } from '../types';
-import { addDays, formatShortWeekLabel, getTodayKey } from '../utils/dates';
+import {
+  addDays,
+  formatLoggedDuration,
+  formatRelativeLocalDate,
+  formatShortWeekLabel,
+  getTodayKey,
+} from '../utils/dates';
 
 interface ListsViewProps {
   tasks: ListItem[];
   pleasureItems: ListItem[];
   itemLoggedMinutes: Record<string, number>;
+  pleasureItemStats: Record<string, PleasureItemStats>;
   onAddItem: (
     category: Category,
     input: {
@@ -84,6 +92,7 @@ interface CategoryColumnProps {
   category: Category;
   items: ListItem[];
   itemLoggedMinutes: Record<string, number>;
+  pleasureItemStats: Record<string, PleasureItemStats>;
   onAddItem: ListsViewProps['onAddItem'];
   onUpdateItem: ListsViewProps['onUpdateItem'];
   onSetTaskCompleted: ListsViewProps['onSetTaskCompleted'];
@@ -102,6 +111,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   category,
   items,
   itemLoggedMinutes,
+  pleasureItemStats,
   onAddItem,
   onUpdateItem,
   onSetTaskCompleted,
@@ -294,6 +304,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     const isEditing = editingId === item.id;
     const isFiniteTask = isAcc && !item.repeatable;
     const loggedMins = itemLoggedMinutes[item.id] ?? 0;
+    const pStats = !isAcc ? pleasureItemStats[item.id] : undefined;
     const finiteIndex = isFiniteTask ? finiteActiveItems.findIndex((t) => t.id === item.id) : -1;
     const pleasureIndex = !isAcc ? activeItems.findIndex((p) => p.id === item.id) : -1;
     const reorderIndex = isAcc ? finiteIndex : pleasureIndex;
@@ -663,6 +674,11 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                   {loggedMins}m logged
                 </span>
               )}
+              {!isAcc && pStats && pStats.totalMinutes > 0 && (
+                <span className="font-mono text-[11px] leading-tight text-[#85ab8e] tabular-nums whitespace-nowrap">
+                  {formatLoggedDuration(pStats.totalMinutes)}
+                </span>
+              )}
             </div>
 
             <div className="mt-0.5 text-xs leading-tight text-[#8492a3] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -697,6 +713,16 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 </>
               )}
             </div>
+
+            {!isAcc && (
+              <p className="mt-0.5 text-xs leading-tight text-[#738294] tabular-nums">
+                {pStats && pStats.sessionCount > 0 && pStats.lastDate
+                  ? `${pStats.sessionCount} ${
+                      pStats.sessionCount === 1 ? 'session' : 'sessions'
+                    } · Last: ${formatRelativeLocalDate(pStats.lastDate)}`
+                  : 'Not logged yet'}
+              </p>
+            )}
           </div>
 
           {/* Right: Reorder buttons (when Reorder mode is active) OR Compact Play + Edit buttons */}
@@ -1271,6 +1297,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   tasks,
   pleasureItems,
   itemLoggedMinutes,
+  pleasureItemStats,
   onAddItem,
   onUpdateItem,
   onSetTaskCompleted,
@@ -1343,6 +1370,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             category="accomplishment"
             items={tasks}
             itemLoggedMinutes={itemLoggedMinutes}
+            pleasureItemStats={pleasureItemStats}
             onAddItem={onAddItem}
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}
@@ -1363,6 +1391,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             category="pleasure"
             items={pleasureItems}
             itemLoggedMinutes={itemLoggedMinutes}
+            pleasureItemStats={pleasureItemStats}
             onAddItem={onAddItem}
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}

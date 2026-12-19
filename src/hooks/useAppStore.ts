@@ -369,6 +369,12 @@ export interface DaySummary {
   dailyNote?: string;
 }
 
+export interface PleasureItemStats {
+  totalMinutes: number;
+  sessionCount: number;
+  lastDate: string | null;
+}
+
 export function useAppStore() {
   const [data, setData] = useState<AppData>(loadInitialData);
   const [activeTimer, setActiveTimer] = useState<ActiveTimer | null>(loadInitialTimer);
@@ -487,6 +493,46 @@ export function useAppStore() {
     }
     return totals;
   }, [data.logs]);
+
+  // Dynamic stats per Pleasure activity derived from existing Pleasure session logs
+  const pleasureItemStats = useMemo(() => {
+    const stats: Record<string, PleasureItemStats> = {};
+    const idSet = new Set<string>();
+    const titleToId = new Map<string, string>();
+
+    for (const item of data.pleasureItems) {
+      idSet.add(item.id);
+      const normTitle = item.title.trim().toLowerCase();
+      if (normTitle && !titleToId.has(normTitle)) {
+        titleToId.set(normTitle, item.id);
+      }
+    }
+
+    for (const log of data.logs) {
+      if (log.category !== 'pleasure') continue;
+      let targetId: string | undefined;
+      if (log.sourceItemId && idSet.has(log.sourceItemId)) {
+        targetId = log.sourceItemId;
+      } else if (!log.sourceItemId) {
+        targetId = titleToId.get(log.title.trim().toLowerCase());
+      }
+      if (!targetId) continue;
+
+      const entry = stats[targetId] ?? {
+        totalMinutes: 0,
+        sessionCount: 0,
+        lastDate: null,
+      };
+      entry.totalMinutes += log.minutes;
+      entry.sessionCount += 1;
+      if (!entry.lastDate || log.date > entry.lastDate) {
+        entry.lastDate = log.date;
+      }
+      stats[targetId] = entry;
+    }
+
+    return stats;
+  }, [data.logs, data.pleasureItems]);
 
   // Backup urgency calculation: 3+ new logs OR 3+ days since last JSON export
   const backupStatus = useMemo(() => {
@@ -1220,6 +1266,7 @@ export function useAppStore() {
     data,
     daySummaries,
     itemLoggedMinutes,
+    pleasureItemStats,
     backupStatus,
     activeTimer,
     addListItem,

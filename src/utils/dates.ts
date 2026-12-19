@@ -123,3 +123,29 @@ export function formatElapsedClock(totalSeconds: number): string {
   const ss = String(secs).padStart(2, '0');
   return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
 }
+
+/**
+ * Formats a local YYYY-MM-DD date relative to today's local date (never UTC):
+ * Today, Yesterday, Xd ago (2–13 days), or Mon D (e.g., Dec 12).
+ */
+export function formatRelativeLocalDate(dateKey: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return '';
+  const today = parseDateKey(getTodayKey());
+  const target = parseDateKey(dateKey);
+  const diffDays = Math.round((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays >= 2 && diffDays <= 13) return `${diffDays}d ago`;
+  return formatShortWeekLabel(dateKey);
+}
+
+/**
+ * Formats cumulative logged minutes as "Xm logged" under 60m, or "Xh Ym logged" at 60m+.
+ */
+export function formatLoggedDuration(totalMinutes: number): string {
+  const mins = Math.max(0, Math.round(totalMinutes));
+  if (mins < 60) return `${mins}m logged`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${h}h ${rem}m logged` : `${h}h logged`;
+}

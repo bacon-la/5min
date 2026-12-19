@@ -26,6 +26,7 @@ export default function App() {
     data,
     daySummaries,
     itemLoggedMinutes,
+    pleasureItemStats,
     backupStatus,
     activeTimer,
     addListItem,
@@ -292,6 +293,7 @@ export default function App() {
             tasks={data.tasks}
             pleasureItems={data.pleasureItems}
             itemLoggedMinutes={itemLoggedMinutes}
+            pleasureItemStats={pleasureItemStats}
             onAddItem={addListItem}
             onUpdateItem={updateListItem}
             onSetTaskCompleted={setTaskCompleted}
