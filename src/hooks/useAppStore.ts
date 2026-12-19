@@ -68,10 +68,10 @@ function createInitialData(): AppData {
       },
     ],
     pleasureItems: [
-      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, repeatable: true, createdAt: now },
-      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, repeatable: true, createdAt: now },
-      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, repeatable: true, createdAt: now },
-      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, repeatable: true, createdAt: now },
+      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, repeatable: true, order: 0, createdAt: now },
+      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, repeatable: true, order: 1, createdAt: now },
+      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, repeatable: true, order: 2, createdAt: now },
+      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, repeatable: true, order: 3, createdAt: now },
     ],
     logs: [],
     moods: {},
@@ -116,9 +116,14 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     return undefined;
   };
 
-  const sanitizeList = (arr: unknown, prefix: string, defaultRepeatable: boolean): ListItem[] => {
+  const sanitizeList = (
+    arr: unknown,
+    prefix: string,
+    defaultRepeatable: boolean,
+    orderAllItems = false
+  ): ListItem[] => {
     if (!Array.isArray(arr)) return [];
-    let finiteOrderFallback = 0;
+    let orderFallback = 0;
     return arr
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
       .map((item) => {
@@ -136,7 +141,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
             : null;
         const unshelveDate = repeatable || completed ? undefined : shelved ? rawUnshelveDate : null;
         const rawOrder = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined;
-        const order = !repeatable ? (rawOrder ?? finiteOrderFallback++) : undefined;
+        const order = !repeatable || orderAllItems ? (rawOrder ?? orderFallback++) : undefined;
         const subtasks = sanitizeSubtasks(item.subtasks, repeatable ? undefined : legacyNextStep);
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId(prefix),
@@ -239,7 +244,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
   return {
     version: 1,
     tasks: sanitizeList(obj.tasks, 'task', false),
-    pleasureItems: sanitizeList(obj.pleasureItems, 'fun', true),
+    pleasureItems: sanitizeList(obj.pleasureItems, 'fun', true, true),
     logs: sanitizeLogs(obj.logs),
     moods: sanitizeScoreMap<MoodScore>(obj.moods),
     energy: sanitizeScoreMap<EnergyScore>(obj.energy),
@@ -524,11 +529,16 @@ export function useAppStore() {
 
       setData((prev) => {
         if (category === 'pleasure') {
+          const minOrder = prev.pleasureItems.reduce(
+            (min, p) => (typeof p.order === 'number' ? Math.min(min, p.order) : min),
+            0
+          );
           const newItem: ListItem = {
             id: createId('fun'),
             title: trimmed,
             difficulty: input.difficulty,
             repeatable: true,
+            order: minOrder - 1,
             createdAt: new Date().toISOString(),
           };
           return {
@@ -762,6 +772,34 @@ export function useAppStore() {
       return {
         ...prev,
         tasks: [...reorderedActive, ...others],
+      };
+    });
+  }, []);
+
+  const movePleasureItem = useCallback((id: string, direction: 'up' | 'down' | 'top') => {
+    setData((prev) => {
+      const sortedPleasure = prev.pleasureItems
+        .map((p, index) => ({ p, index }))
+        .sort((a, b) => {
+          const oa = typeof a.p.order === 'number' ? a.p.order : Number.MAX_SAFE_INTEGER;
+          const ob = typeof b.p.order === 'number' ? b.p.order : Number.MAX_SAFE_INTEGER;
+          return oa !== ob ? oa - ob : a.index - b.index;
+        })
+        .map(({ p }) => p);
+
+      const idx = sortedPleasure.findIndex((p) => p.id === id);
+      if (idx === -1) return prev;
+      const targetIdx =
+        direction === 'top' ? 0 : direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= sortedPleasure.length || targetIdx === idx) return prev;
+
+      const nextPleasure = [...sortedPleasure];
+      const [moved] = nextPleasure.splice(idx, 1);
+      nextPleasure.splice(targetIdx, 0, moved);
+
+      return {
+        ...prev,
+        pleasureItems: nextPleasure.map((p, i) => ({ ...p, order: i })),
       };
     });
   }, []);
@@ -1072,10 +1110,24 @@ export function useAppStore() {
           };
           const mergedTasks = mergeById(prev.tasks, cleaned.tasks);
           const unshelved = applyAutoUnshelve(mergedTasks, getTodayKey());
+          const existingPleasureIds = new Set(prev.pleasureItems.map((p) => p.id));
+          const maxPleasureOrder = prev.pleasureItems.reduce(
+            (max, p, idx) => Math.max(max, typeof p.order === 'number' ? p.order : idx),
+            -1
+          );
+          const incomingNewPleasure = cleaned.pleasureItems
+            .filter((p) => !existingPleasureIds.has(p.id))
+            .map((item, idx) => ({ item, idx }))
+            .sort((a, b) => {
+              const oa = typeof a.item.order === 'number' ? a.item.order : Number.MAX_SAFE_INTEGER;
+              const ob = typeof b.item.order === 'number' ? b.item.order : Number.MAX_SAFE_INTEGER;
+              return oa !== ob ? oa - ob : a.idx - b.idx;
+            })
+            .map(({ item }, i) => ({ ...item, order: maxPleasureOrder + 1 + i }));
           return {
             ...prev,
             tasks: unshelved.tasks,
-            pleasureItems: mergeById(prev.pleasureItems, cleaned.pleasureItems),
+            pleasureItems: [...prev.pleasureItems, ...incomingNewPleasure],
             logs: mergeById(prev.logs, cleaned.logs),
             moods: { ...prev.moods, ...cleaned.moods },
             energy: { ...prev.energy, ...cleaned.energy },
@@ -1109,6 +1161,7 @@ export function useAppStore() {
     setTaskShelved,
     reorderFiniteTasks,
     moveFiniteTask,
+    movePleasureItem,
     toggleSubtask,
     addSubtask,
     moveSubtask,

@@ -48,6 +48,7 @@ interface ListsViewProps {
   onSetTaskCompleted: (id: string, completed: boolean) => void;
   onSetTaskShelved: (id: string, shelved: boolean, unshelveDate?: string | null) => void;
   onMoveFiniteTask: (id: string, direction: 'up' | 'down' | 'top') => void;
+  onMovePleasureItem: (id: string, direction: 'up' | 'down' | 'top') => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
   onAddSubtask: (taskId: string, text: string) => void;
   onRequestCompleteTask: (task: ListItem) => void;
@@ -88,6 +89,7 @@ interface CategoryColumnProps {
   onSetTaskCompleted: ListsViewProps['onSetTaskCompleted'];
   onSetTaskShelved: ListsViewProps['onSetTaskShelved'];
   onMoveFiniteTask: ListsViewProps['onMoveFiniteTask'];
+  onMovePleasureItem: ListsViewProps['onMovePleasureItem'];
   onToggleSubtask: ListsViewProps['onToggleSubtask'];
   onAddSubtask: ListsViewProps['onAddSubtask'];
   onRequestCompleteTask: ListsViewProps['onRequestCompleteTask'];
@@ -105,6 +107,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   onSetTaskCompleted,
   onSetTaskShelved,
   onMoveFiniteTask,
+  onMovePleasureItem,
   onToggleSubtask,
   onAddSubtask,
   onRequestCompleteTask,
@@ -146,7 +149,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   const { repeatableItems, finiteActiveItems, shelvedItems, completedItems } = useMemo(() => {
     if (!isAcc) {
       return {
-        repeatableItems: items,
+        repeatableItems: sortByCustomOrder(items),
         finiteActiveItems: [] as ListItem[],
         shelvedItems: [] as ListItem[],
         completedItems: [] as ListItem[],
@@ -284,16 +287,30 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     setQuickSubtaskText('');
   };
 
-  const effectiveReordering = isAcc && isReordering && finiteActiveItems.length >= 2;
+  const reorderableCount = isAcc ? finiteActiveItems.length : activeItems.length;
+  const effectiveReordering = isReordering && reorderableCount >= 2;
 
   const renderItemRow = (item: ListItem) => {
     const isEditing = editingId === item.id;
     const isFiniteTask = isAcc && !item.repeatable;
     const loggedMins = itemLoggedMinutes[item.id] ?? 0;
     const finiteIndex = isFiniteTask ? finiteActiveItems.findIndex((t) => t.id === item.id) : -1;
+    const pleasureIndex = !isAcc ? activeItems.findIndex((p) => p.id === item.id) : -1;
+    const reorderIndex = isAcc ? finiteIndex : pleasureIndex;
+    const reorderLength = isAcc ? finiteActiveItems.length : activeItems.length;
     const subtasks = item.subtasks ?? [];
     const showReorderControls =
-      effectiveReordering && isFiniteTask && !item.shelved && !item.completed && finiteIndex !== -1;
+      effectiveReordering &&
+      (isAcc
+        ? isFiniteTask && !item.shelved && !item.completed && finiteIndex !== -1
+        : pleasureIndex !== -1);
+    const handleMoveRow = (direction: 'up' | 'down' | 'top') => {
+      if (isAcc) {
+        onMoveFiniteTask(item.id, direction);
+      } else {
+        onMovePleasureItem(item.id, direction);
+      }
+    };
 
     if (isEditing) {
       return (
@@ -685,8 +702,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                disabled={finiteIndex <= 0}
-                onClick={() => onMoveFiniteTask(item.id, 'up')}
+                disabled={reorderIndex <= 0}
+                onClick={() => handleMoveRow('up')}
                 aria-label={`Move ${item.title} up`}
                 title="Move up"
                 className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#192028] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
@@ -695,8 +712,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               </button>
               <button
                 type="button"
-                disabled={finiteIndex >= finiteActiveItems.length - 1}
-                onClick={() => onMoveFiniteTask(item.id, 'down')}
+                disabled={reorderIndex >= reorderLength - 1}
+                onClick={() => handleMoveRow('down')}
                 aria-label={`Move ${item.title} down`}
                 title="Move down"
                 className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#192028] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
@@ -705,11 +722,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               </button>
               <button
                 type="button"
-                disabled={finiteIndex <= 0}
-                onClick={() => onMoveFiniteTask(item.id, 'top')}
+                disabled={reorderIndex <= 0}
+                onClick={() => handleMoveRow('top')}
                 aria-label={`Move ${item.title} to top`}
                 title="Move to top"
-                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#d68563]/14 border border-[#d68563]/35 text-[#e6a082] hover:bg-[#d68563]/24 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+                className={`h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg border active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0 ${
+                  isAcc
+                    ? 'bg-[#d68563]/14 border-[#d68563]/35 text-[#e6a082] hover:bg-[#d68563]/24'
+                    : 'bg-[#85ab8e]/14 border-[#85ab8e]/35 text-[#9bc0a4] hover:bg-[#85ab8e]/24'
+                }`}
               >
                 <ArrowUpToLine className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -852,19 +873,42 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               : 'Reusable enjoyable activities.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddForm((v) => !v)}
-          style={{
-            backgroundColor: showAddForm ? 'rgba(255,255,255,0.06)' : accentHex,
-            borderColor: showAddForm ? 'rgba(255,255,255,0.12)' : accentHex,
-            color: showAddForm ? '#f2f4f7' : '#000000',
-          }}
-          className="min-h-[38px] px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1 hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap shrink-0"
-        >
-          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
-          <span>{showAddForm ? 'Cancel' : 'Add'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!isAcc && activeItems.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddForm(false);
+                setEditingId(null);
+                setIsReordering((v) => !v);
+              }}
+              aria-pressed={effectiveReordering}
+              className={`min-h-[38px] px-2.5 rounded-xl text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                effectiveReordering
+                  ? 'bg-[#85ab8e] text-[#12161b] hover:brightness-105'
+                  : 'bg-white/[0.05] text-[#9aa6b5] hover:bg-white/[0.09] hover:text-[#f2f4f7]'
+              }`}
+            >
+              {effectiveReordering ? 'Done' : 'Reorder'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setIsReordering(false);
+              setShowAddForm((v) => !v);
+            }}
+            style={{
+              backgroundColor: showAddForm ? 'rgba(255,255,255,0.06)' : accentHex,
+              borderColor: showAddForm ? 'rgba(255,255,255,0.12)' : accentHex,
+              color: showAddForm ? '#f2f4f7' : '#000000',
+            }}
+            className="min-h-[38px] px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1 hover:brightness-105 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+          >
+            {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
+            <span>{showAddForm ? 'Cancel' : 'Add'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Inline Add Form */}
@@ -1240,6 +1284,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onSetTaskCompleted,
   onSetTaskShelved,
   onMoveFiniteTask,
+  onMovePleasureItem,
   onToggleSubtask,
   onAddSubtask,
   onRequestCompleteTask,
@@ -1311,6 +1356,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onSetTaskCompleted={onSetTaskCompleted}
             onSetTaskShelved={onSetTaskShelved}
             onMoveFiniteTask={onMoveFiniteTask}
+            onMovePleasureItem={onMovePleasureItem}
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}
             onRequestCompleteTask={onRequestCompleteTask}
@@ -1330,6 +1376,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onSetTaskCompleted={onSetTaskCompleted}
             onSetTaskShelved={onSetTaskShelved}
             onMoveFiniteTask={onMoveFiniteTask}
+            onMovePleasureItem={onMovePleasureItem}
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}
             onRequestCompleteTask={onRequestCompleteTask}

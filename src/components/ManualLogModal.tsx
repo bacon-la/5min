@@ -82,6 +82,19 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     [activeTasks]
   );
 
+  const sortedPleasureItems = useMemo(
+    () =>
+      pleasureItems
+        .map((item, idx) => ({ item, idx }))
+        .sort((a, b) => {
+          const oa = typeof a.item.order === 'number' ? a.item.order : Number.MAX_SAFE_INTEGER;
+          const ob = typeof b.item.order === 'number' ? b.item.order : Number.MAX_SAFE_INTEGER;
+          return oa !== ob ? oa - ob : a.idx - b.idx;
+        })
+        .map(({ item }) => item),
+    [pleasureItems]
+  );
+
   // Initialize fields whenever the modal opens
   useEffect(() => {
     if (!open) return;
@@ -92,7 +105,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     setNote('');
     setMarkTaskComplete(false);
 
-    const listForCat = cat === 'accomplishment' ? activeTasks : pleasureItems;
+    const listForCat = cat === 'accomplishment' ? activeTasks : sortedPleasureItems;
     const matched = preset?.sourceItemId
       ? listForCat.find((item) => item.id === preset.sourceItemId)
       : undefined;
@@ -106,9 +119,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
       setCustomTitle(preset?.title ?? '');
       setDifficulty(preset?.difficulty ?? (cat === 'pleasure' ? 2 : 3));
     }
-  }, [open, preset, activeTasks, pleasureItems]);
+  }, [open, preset, activeTasks, sortedPleasureItems]);
 
-  const currentList = category === 'accomplishment' ? activeTasks : pleasureItems;
+  const currentList = category === 'accomplishment' ? activeTasks : sortedPleasureItems;
   const selectedItem = useMemo(
     () => (selectedItemId !== ONE_OFF_VALUE ? currentList.find((i) => i.id === selectedItemId) : undefined),
     [selectedItemId, currentList]
@@ -272,9 +285,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                   )}
                 </>
               ) : (
-                pleasureItems.length > 0 && (
+                sortedPleasureItems.length > 0 && (
                   <optgroup label="Pleasure Menu">
-                    {pleasureItems.map((item) => (
+                    {sortedPleasureItems.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.title}
                       </option>
