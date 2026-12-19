@@ -31,6 +31,11 @@ export default function App() {
     addListItem,
     updateListItem,
     setTaskCompleted,
+    setTaskShelved,
+    reorderFiniteTasks,
+    moveFiniteTask,
+    toggleSubtask,
+    addSubtask,
     deleteListItem,
     addLog,
     deleteLog,
@@ -157,6 +162,12 @@ export default function App() {
     setCompletingTask(null);
   };
 
+  const handleMoveTaskToLater = (task: ListItem) => {
+    setTaskShelved(task.id, true);
+    setCompletingTask(null);
+    setToast(`Moved "${task.title}" to Later.`);
+  };
+
   const handleDownloadBackup = () => {
     const filename = exportJson();
     setToast(`Backup saved as ${filename}`);
@@ -261,6 +272,11 @@ export default function App() {
             onAddItem={addListItem}
             onUpdateItem={updateListItem}
             onSetTaskCompleted={setTaskCompleted}
+            onSetTaskShelved={setTaskShelved}
+            onReorderFiniteTasks={reorderFiniteTasks}
+            onMoveFiniteTask={moveFiniteTask}
+            onToggleSubtask={toggleSubtask}
+            onAddSubtask={addSubtask}
             onRequestCompleteTask={(task) => setCompletingTask(task)}
             onDeleteItem={deleteListItem}
             onStartTimer={startTimer}
@@ -328,13 +344,14 @@ export default function App() {
         onStartTimerInstead={startTimer}
       />
 
-      {/* Finite Task Completion Modal (Time Spent + Local Backdating + Optional Note) */}
+      {/* Finite Task Completion / Move to Later Modal */}
       <CompleteTaskModal
         open={Boolean(completingTask)}
         task={completingTask}
         loggedMinutes={completingTask ? itemLoggedMinutes[completingTask.id] ?? 0 : 0}
         onClose={() => setCompletingTask(null)}
         onConfirm={handleConfirmCompleteTask}
+        onMoveToLater={handleMoveTaskToLater}
       />
 
       {/* Active Built-In 5-Minute Timer Overlay */}

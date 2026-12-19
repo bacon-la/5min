@@ -61,7 +61,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const [date, setDate] = useState<string>(getTodayKey());
 
   const activeTasks = useMemo(
-    () => tasks.filter((t) => t.repeatable || !t.completed),
+    () => tasks.filter((t) => t.repeatable || (!t.completed && !t.shelved)),
     [tasks]
   );
   const repeatableTasks = useMemo(
@@ -69,7 +69,16 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     [activeTasks]
   );
   const finiteTasks = useMemo(
-    () => activeTasks.filter((t) => !t.repeatable),
+    () =>
+      activeTasks
+        .filter((t) => !t.repeatable)
+        .map((item, idx) => ({ item, idx }))
+        .sort((a, b) => {
+          const oa = typeof a.item.order === 'number' ? a.item.order : Number.MAX_SAFE_INTEGER;
+          const ob = typeof b.item.order === 'number' ? b.item.order : Number.MAX_SAFE_INTEGER;
+          return oa !== ob ? oa - ob : a.idx - b.idx;
+        })
+        .map(({ item }) => item),
     [activeTasks]
   );
 

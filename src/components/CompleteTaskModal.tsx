@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Check, X } from 'lucide-react';
+import { Archive, Calendar, Check, X } from 'lucide-react';
 import { ListItem } from '../types';
 import { formatReadableDate, getTodayKey } from '../utils/dates';
 
@@ -9,6 +9,7 @@ interface CompleteTaskModalProps {
   loggedMinutes: number;
   onClose: () => void;
   onConfirm: (input: { task: ListItem; minutes: number; date: string; note?: string }) => void;
+  onMoveToLater: (task: ListItem) => void;
 }
 
 const MINUTE_PRESETS = [5, 10, 15, 30];
@@ -19,6 +20,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   loggedMinutes,
   onClose,
   onConfirm,
+  onMoveToLater,
 }) => {
   const [minutesText, setMinutesText] = useState('5');
   const [date, setDate] = useState(getTodayKey());
@@ -75,10 +77,10 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
     >
       <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#192028] border border-white/[0.1] p-5 sm:p-6 pb-safe shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-5">
+        <div className="flex items-start justify-between gap-3 mb-4">
           <div className="min-w-0">
             <h2 id="complete-task-modal-title" className="text-lg font-bold text-[#f2f4f7]">
-              Complete Task
+              Update Task
             </h2>
             <p className="mt-1 text-sm font-medium text-[#e6a082] break-words leading-snug">
               {task.title}
@@ -96,6 +98,30 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
             className="min-h-[44px] min-w-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
           >
             <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Status Choice: Mark Done (default) vs Move to Later (immediate shelve) */}
+        <div
+          className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#12161b] border border-white/[0.08] mb-5"
+          role="group"
+          aria-label="Task status action"
+        >
+          <button
+            type="button"
+            aria-pressed="true"
+            className="min-h-[44px] rounded-lg bg-[#d68563] text-[#12161b] px-3 text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Check className="w-4 h-4 stroke-[2.75] shrink-0" aria-hidden="true" />
+            <span>Mark Done</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onMoveToLater(task)}
+            className="min-h-[44px] rounded-lg bg-transparent text-[#c7d0db] hover:bg-white/[0.06] hover:text-[#f2f4f7] active:scale-[0.98] px-3 text-sm font-medium flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Archive className="w-4 h-4 text-[#9aa6b5] shrink-0" aria-hidden="true" />
+            <span>Move to Later</span>
           </button>
         </div>
 

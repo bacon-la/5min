@@ -3,14 +3,26 @@ export type Difficulty = 1 | 2 | 3 | 4 | 5;
 export type MoodScore = 1 | 2 | 3 | 4 | 5;
 export type EnergyScore = 1 | 2 | 3 | 4 | 5;
 
+export interface SubtaskItem {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
 export interface ListItem {
   id: string;
   title: string;
   difficulty: Difficulty;
-  /** True for repeatable items that stay pinned at top and are never checked off */
+  /** True for repeatable items that stay on the list and are never checked off */
   repeatable?: boolean;
-  /** Optional next-step note shown underneath finite Accomplishment tasks */
+  /** Optional legacy single next-step note (migrated into subtasks on load) */
   nextStep?: string;
+  /** Lightweight optional sub-items for finite Accomplishment tasks */
+  subtasks?: SubtaskItem[];
+  /** True when a finite Accomplishment task is muted into the collapsible "Later" drawer */
+  shelved?: boolean;
+  /** Custom manual sort order for active finite Accomplishment tasks */
+  order?: number;
   /** True when a finite Accomplishment task has been explicitly completed */
   completed?: boolean;
   completedAt?: string;

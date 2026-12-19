@@ -9,6 +9,7 @@ import {
   FIVE_MINUTE_THRESHOLD,
   ListItem,
   MoodScore,
+  SubtaskItem,
 } from '../types';
 import { daysBetweenIsoAndNow, getTodayKey } from '../utils/dates';
 
@@ -28,6 +29,30 @@ function createInitialData(): AppData {
     version: 1,
     tasks: [
       {
+        id: 'task_starter_3',
+        title: 'Clear inbox and reply to waiting messages',
+        difficulty: 3,
+        repeatable: false,
+        shelved: false,
+        order: 0,
+        subtasks: [
+          { id: 'sub_starter_1', text: 'Answer the oldest thread', completed: false },
+          { id: 'sub_starter_2', text: 'Archive read newsletters', completed: false },
+        ],
+        completed: false,
+        createdAt: now,
+      },
+      {
+        id: 'task_starter_4',
+        title: 'Organize desk & paperwork pile',
+        difficulty: 3,
+        repeatable: false,
+        shelved: false,
+        order: 1,
+        completed: false,
+        createdAt: now,
+      },
+      {
         id: 'task_starter_1',
         title: 'Tidy',
         difficulty: 2,
@@ -39,24 +64,6 @@ function createInitialData(): AppData {
         title: 'Step outside for a brief walk',
         difficulty: 2,
         repeatable: true,
-        createdAt: now,
-      },
-      {
-        id: 'task_starter_3',
-        title: 'Clear inbox and reply to waiting messages',
-        difficulty: 3,
-        repeatable: false,
-        nextStep: 'Open inbox and answer the oldest thread',
-        completed: false,
-        createdAt: now,
-      },
-      {
-        id: 'task_starter_4',
-        title: 'Organize desk & paperwork pile',
-        difficulty: 3,
-        repeatable: false,
-        nextStep: 'Sort loose papers into keep and recycle',
-        completed: false,
         createdAt: now,
       },
     ],
@@ -91,24 +98,49 @@ function sanitizeImportedData(raw: unknown): AppData | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
 
+  const sanitizeSubtasks = (rawSubtasks: unknown, legacyNextStep?: string): SubtaskItem[] | undefined => {
+    if (Array.isArray(rawSubtasks)) {
+      const cleaned = rawSubtasks
+        .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+        .map((s) => ({
+          id: typeof s.id === 'string' && s.id.trim() ? s.id : createId('sub'),
+          text: typeof s.text === 'string' ? s.text.trim().slice(0, 140) : '',
+          completed: s.completed === true,
+        }))
+        .filter((s) => s.text.length > 0);
+      return cleaned.length > 0 ? cleaned : undefined;
+    }
+    if (legacyNextStep) {
+      return [{ id: createId('sub'), text: legacyNextStep.slice(0, 140), completed: false }];
+    }
+    return undefined;
+  };
+
   const sanitizeList = (arr: unknown, prefix: string, defaultRepeatable: boolean): ListItem[] => {
     if (!Array.isArray(arr)) return [];
+    let finiteOrderFallback = 0;
     return arr
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
       .map((item) => {
         const repeatable =
           typeof item.repeatable === 'boolean' ? item.repeatable : defaultRepeatable;
-        const nextStep =
+        const legacyNextStep =
           typeof item.nextStep === 'string' && item.nextStep.trim()
             ? item.nextStep.trim().slice(0, 200)
             : undefined;
         const completed = !repeatable && item.completed === true;
+        const shelved = !repeatable && !completed && item.shelved === true;
+        const rawOrder = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined;
+        const order = !repeatable ? (rawOrder ?? finiteOrderFallback++) : undefined;
+        const subtasks = repeatable ? undefined : sanitizeSubtasks(item.subtasks, legacyNextStep);
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId(prefix),
           title: typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '',
           difficulty: clamp1To5(item.difficulty, 3),
           repeatable,
-          nextStep: repeatable ? undefined : nextStep,
+          subtasks,
+          shelved: repeatable ? undefined : shelved,
+          order,
           completed,
           completedAt: completed && typeof item.completedAt === 'string' ? item.completedAt : undefined,
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
@@ -380,27 +412,62 @@ export function useAppStore() {
   const addListItem = useCallback(
     (
       category: Category,
-      input: { title: string; difficulty: Difficulty; repeatable?: boolean; nextStep?: string }
+      input: {
+        title: string;
+        difficulty: Difficulty;
+        repeatable?: boolean;
+        subtasks?: { text: string; completed?: boolean }[];
+      }
     ) => {
       const trimmed = input.title.trim();
       if (!trimmed) return;
       const isRepeatable = category === 'pleasure' ? true : Boolean(input.repeatable);
-      const cleanNextStep =
-        !isRepeatable && input.nextStep?.trim() ? input.nextStep.trim().slice(0, 200) : undefined;
-      const newItem: ListItem = {
-        id: createId(category === 'accomplishment' ? 'task' : 'fun'),
-        title: trimmed,
-        difficulty: input.difficulty,
-        repeatable: isRepeatable,
-        nextStep: cleanNextStep,
-        completed: false,
-        createdAt: new Date().toISOString(),
-      };
-      setData((prev) => ({
-        ...prev,
-        tasks: category === 'accomplishment' ? [newItem, ...prev.tasks] : prev.tasks,
-        pleasureItems: category === 'pleasure' ? [newItem, ...prev.pleasureItems] : prev.pleasureItems,
-      }));
+      const cleanSubtasks: SubtaskItem[] | undefined = !isRepeatable && input.subtasks
+        ? input.subtasks
+            .map((s) => ({
+              id: createId('sub'),
+              text: s.text.trim().slice(0, 140),
+              completed: Boolean(s.completed),
+            }))
+            .filter((s) => s.text.length > 0)
+        : undefined;
+
+      setData((prev) => {
+        if (category === 'pleasure') {
+          const newItem: ListItem = {
+            id: createId('fun'),
+            title: trimmed,
+            difficulty: input.difficulty,
+            repeatable: true,
+            createdAt: new Date().toISOString(),
+          };
+          return {
+            ...prev,
+            pleasureItems: [newItem, ...prev.pleasureItems],
+          };
+        }
+
+        const activeFinite = prev.tasks.filter((t) => !t.repeatable && !t.completed && !t.shelved);
+        const minOrder = activeFinite.reduce(
+          (min, t) => (typeof t.order === 'number' ? Math.min(min, t.order) : min),
+          0
+        );
+        const newItem: ListItem = {
+          id: createId('task'),
+          title: trimmed,
+          difficulty: input.difficulty,
+          repeatable: isRepeatable,
+          subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
+          shelved: isRepeatable ? undefined : false,
+          order: isRepeatable ? undefined : minOrder - 1,
+          completed: false,
+          createdAt: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          tasks: [newItem, ...prev.tasks],
+        };
+      });
     },
     []
   );
@@ -409,7 +476,13 @@ export function useAppStore() {
     (
       category: Category,
       id: string,
-      updates: { title?: string; difficulty?: Difficulty; repeatable?: boolean; nextStep?: string }
+      updates: {
+        title?: string;
+        difficulty?: Difficulty;
+        repeatable?: boolean;
+        shelved?: boolean;
+        subtasks?: SubtaskItem[];
+      }
     ) => {
       setData((prev) => ({
         ...prev,
@@ -421,16 +494,31 @@ export function useAppStore() {
                 if (!nextTitle) return t;
                 const nextRepeatable =
                   updates.repeatable !== undefined ? updates.repeatable : Boolean(t.repeatable);
-                const rawNextStep = updates.nextStep !== undefined ? updates.nextStep : t.nextStep;
-                const cleanNextStep =
-                  !nextRepeatable && rawNextStep?.trim() ? rawNextStep.trim().slice(0, 200) : undefined;
+                const rawSubtasks = updates.subtasks !== undefined ? updates.subtasks : t.subtasks;
+                const cleanSubtasks = !nextRepeatable && rawSubtasks
+                  ? rawSubtasks
+                      .map((s) => ({
+                        id: s.id || createId('sub'),
+                        text: s.text.trim().slice(0, 140),
+                        completed: Boolean(s.completed),
+                      }))
+                      .filter((s) => s.text.length > 0)
+                  : undefined;
+                const nextCompleted = nextRepeatable ? false : t.completed;
+                const nextShelved = nextRepeatable || nextCompleted
+                  ? false
+                  : updates.shelved !== undefined
+                  ? updates.shelved
+                  : Boolean(t.shelved);
                 return {
                   ...t,
                   title: nextTitle,
                   difficulty: updates.difficulty ?? t.difficulty,
                   repeatable: nextRepeatable,
-                  nextStep: cleanNextStep,
-                  completed: nextRepeatable ? false : t.completed,
+                  nextStep: undefined,
+                  subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
+                  shelved: nextRepeatable ? undefined : nextShelved,
+                  completed: nextCompleted,
                   completedAt: nextRepeatable ? undefined : t.completedAt,
                 };
               })
@@ -462,7 +550,127 @@ export function useAppStore() {
         return {
           ...t,
           completed,
+          shelved: false,
           completedAt: completed ? new Date().toISOString() : undefined,
+        };
+      }),
+    }));
+  }, []);
+
+  const setTaskShelved = useCallback((id: string, shelved: boolean) => {
+    setData((prev) => {
+      const activeFinite = prev.tasks.filter((t) => !t.repeatable && !t.completed && !t.shelved);
+      const maxOrder = activeFinite.reduce(
+        (max, t) => (typeof t.order === 'number' ? Math.max(max, t.order) : max),
+        -1
+      );
+      return {
+        ...prev,
+        tasks: prev.tasks.map((t) => {
+          if (t.id !== id || t.repeatable || t.completed) return t;
+          return {
+            ...t,
+            shelved,
+            order: !shelved && typeof t.order !== 'number' ? maxOrder + 1 : t.order,
+          };
+        }),
+      };
+    });
+  }, []);
+
+  const reorderFiniteTasks = useCallback((orderedIds: string[]) => {
+    if (orderedIds.length === 0) return;
+    setData((prev) => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, idx));
+
+      const reorderedActive: ListItem[] = [];
+      const others: ListItem[] = [];
+      const byId = new Map(prev.tasks.map((t) => [t.id, t]));
+
+      for (const id of orderedIds) {
+        const found = byId.get(id);
+        if (found) {
+          reorderedActive.push({ ...found, order: orderMap.get(id) });
+        }
+      }
+
+      for (const t of prev.tasks) {
+        if (!orderMap.has(t.id)) {
+          others.push(t);
+        }
+      }
+
+      return {
+        ...prev,
+        tasks: [...reorderedActive, ...others],
+      };
+    });
+  }, []);
+
+  const moveFiniteTask = useCallback((id: string, direction: 'up' | 'down') => {
+    setData((prev) => {
+      const activeFinite = prev.tasks
+        .map((t, index) => ({ t, index }))
+        .filter(({ t }) => !t.repeatable && !t.completed && !t.shelved)
+        .sort((a, b) => {
+          const oa = typeof a.t.order === 'number' ? a.t.order : Number.MAX_SAFE_INTEGER;
+          const ob = typeof b.t.order === 'number' ? b.t.order : Number.MAX_SAFE_INTEGER;
+          return oa !== ob ? oa - ob : a.index - b.index;
+        })
+        .map(({ t }) => t);
+
+      const idx = activeFinite.findIndex((t) => t.id === id);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= activeFinite.length) return prev;
+
+      const nextActive = [...activeFinite];
+      const [moved] = nextActive.splice(idx, 1);
+      nextActive.splice(targetIdx, 0, moved);
+
+      const orderMap = new Map<string, number>();
+      nextActive.forEach((t, i) => orderMap.set(t.id, i));
+
+      const reorderedActive = nextActive.map((t, i) => ({ ...t, order: i }));
+      const others = prev.tasks.filter((t) => !orderMap.has(t.id));
+
+      return {
+        ...prev,
+        tasks: [...reorderedActive, ...others],
+      };
+    });
+  }, []);
+
+  const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId || !t.subtasks) return t;
+        return {
+          ...t,
+          subtasks: t.subtasks.map((s) =>
+            s.id === subtaskId ? { ...s, completed: !s.completed } : s
+          ),
+        };
+      }),
+    }));
+  }, []);
+
+  const addSubtask = useCallback((taskId: string, text: string) => {
+    const clean = text.trim().slice(0, 140);
+    if (!clean) return;
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId || t.repeatable) return t;
+        const nextSubtasks: SubtaskItem[] = [
+          ...(t.subtasks ?? []),
+          { id: createId('sub'), text: clean, completed: false },
+        ];
+        return {
+          ...t,
+          subtasks: nextSubtasks,
         };
       }),
     }));
@@ -521,7 +729,7 @@ export function useAppStore() {
           input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId
             ? prev.tasks.map((t) =>
                 t.id === input.sourceItemId && !t.repeatable
-                  ? { ...t, completed: true, completedAt: nowIso }
+                  ? { ...t, completed: true, shelved: false, completedAt: nowIso }
                   : t
               )
             : prev.tasks,
@@ -741,6 +949,11 @@ export function useAppStore() {
     addListItem,
     updateListItem,
     setTaskCompleted,
+    setTaskShelved,
+    reorderFiniteTasks,
+    moveFiniteTask,
+    toggleSubtask,
+    addSubtask,
     deleteListItem,
     addLog,
     deleteLog,
