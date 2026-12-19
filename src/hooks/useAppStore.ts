@@ -130,6 +130,11 @@ function sanitizeImportedData(raw: unknown): AppData | null {
             : undefined;
         const completed = !repeatable && item.completed === true;
         const shelved = !repeatable && !completed && item.shelved === true;
+        const rawUnshelveDate =
+          typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate)
+            ? item.unshelveDate
+            : null;
+        const unshelveDate = repeatable || completed ? undefined : shelved ? rawUnshelveDate : null;
         const rawOrder = typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined;
         const order = !repeatable ? (rawOrder ?? finiteOrderFallback++) : undefined;
         const subtasks = repeatable ? undefined : sanitizeSubtasks(item.subtasks, legacyNextStep);
@@ -140,6 +145,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           repeatable,
           subtasks,
           shelved: repeatable ? undefined : shelved,
+          unshelveDate,
           order,
           completed,
           completedAt: completed && typeof item.completedAt === 'string' ? item.completedAt : undefined,
@@ -251,12 +257,71 @@ function sanitizeImportedData(raw: unknown): AppData | null {
   };
 }
 
+function applyAutoUnshelve(
+  tasks: ListItem[],
+  todayKey: string
+): { tasks: ListItem[]; changed: boolean } {
+  const dueTasks: ListItem[] = [];
+  for (const t of tasks) {
+    if (
+      !t.repeatable &&
+      !t.completed &&
+      t.shelved &&
+      typeof t.unshelveDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(t.unshelveDate) &&
+      t.unshelveDate <= todayKey
+    ) {
+      dueTasks.push(t);
+    }
+  }
+  if (dueTasks.length === 0) {
+    return { tasks, changed: false };
+  }
+
+  const dueIds = new Set(dueTasks.map((t) => t.id));
+  const existingActiveFinite = tasks
+    .map((t, index) => ({ t, index }))
+    .filter(({ t }) => !t.repeatable && !t.completed && !t.shelved && !dueIds.has(t.id))
+    .sort((a, b) => {
+      const oa = typeof a.t.order === 'number' ? a.t.order : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b.t.order === 'number' ? b.t.order : Number.MAX_SAFE_INTEGER;
+      return oa !== ob ? oa - ob : a.index - b.index;
+    })
+    .map(({ t }) => t);
+
+  const promotedTasks: ListItem[] = dueTasks.map((t, idx) => ({
+    ...t,
+    shelved: false,
+    unshelveDate: null,
+    order: idx,
+  }));
+
+  const shiftedActive: ListItem[] = existingActiveFinite.map((t, idx) => ({
+    ...t,
+    order: promotedTasks.length + idx,
+  }));
+
+  const handledIds = new Set([
+    ...promotedTasks.map((t) => t.id),
+    ...shiftedActive.map((t) => t.id),
+  ]);
+  const others = tasks.filter((t) => !handledIds.has(t.id));
+
+  return {
+    tasks: [...promotedTasks, ...shiftedActive, ...others],
+    changed: true,
+  };
+}
+
 function loadInitialData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialData();
     const parsed = JSON.parse(raw);
-    return sanitizeImportedData(parsed) ?? createInitialData();
+    const cleaned = sanitizeImportedData(parsed);
+    if (!cleaned) return createInitialData();
+    const unshelved = applyAutoUnshelve(cleaned.tasks, getTodayKey());
+    return unshelved.changed ? { ...cleaned, tasks: unshelved.tasks } : cleaned;
   } catch {
     return createInitialData();
   }
@@ -311,6 +376,31 @@ export function useAppStore() {
       // Ignore storage failure
     }
   }, [activeTimer]);
+
+  // Auto-unshelve due tasks on load and whenever the app becomes visible or regains focus
+  useEffect(() => {
+    const checkAutoUnshelve = () => {
+      const todayKey = getTodayKey();
+      setData((prev) => {
+        const result = applyAutoUnshelve(prev.tasks, todayKey);
+        return result.changed ? { ...prev, tasks: result.tasks } : prev;
+      });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkAutoUnshelve();
+      }
+    };
+
+    checkAutoUnshelve();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', checkAutoUnshelve);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', checkAutoUnshelve);
+    };
+  }, []);
 
   // Precomputed map of daily summaries for fast calendar rendering
   const daySummaries = useMemo(() => {
@@ -481,6 +571,7 @@ export function useAppStore() {
         difficulty?: Difficulty;
         repeatable?: boolean;
         shelved?: boolean;
+        unshelveDate?: string | null;
         subtasks?: SubtaskItem[];
       }
     ) => {
@@ -510,6 +601,16 @@ export function useAppStore() {
                   : updates.shelved !== undefined
                   ? updates.shelved
                   : Boolean(t.shelved);
+                const rawDate =
+                  updates.unshelveDate !== undefined ? updates.unshelveDate : t.unshelveDate;
+                const nextUnshelveDate =
+                  !nextRepeatable && !nextCompleted && nextShelved
+                    ? typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+                      ? rawDate
+                      : null
+                    : nextRepeatable || nextCompleted
+                    ? undefined
+                    : null;
                 return {
                   ...t,
                   title: nextTitle,
@@ -518,6 +619,7 @@ export function useAppStore() {
                   nextStep: undefined,
                   subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
                   shelved: nextRepeatable ? undefined : nextShelved,
+                  unshelveDate: nextUnshelveDate,
                   completed: nextCompleted,
                   completedAt: nextRepeatable ? undefined : t.completedAt,
                 };
@@ -551,32 +653,42 @@ export function useAppStore() {
           ...t,
           completed,
           shelved: false,
+          unshelveDate: null,
           completedAt: completed ? new Date().toISOString() : undefined,
         };
       }),
     }));
   }, []);
 
-  const setTaskShelved = useCallback((id: string, shelved: boolean) => {
-    setData((prev) => {
-      const activeFinite = prev.tasks.filter((t) => !t.repeatable && !t.completed && !t.shelved);
-      const maxOrder = activeFinite.reduce(
-        (max, t) => (typeof t.order === 'number' ? Math.max(max, t.order) : max),
-        -1
-      );
-      return {
-        ...prev,
-        tasks: prev.tasks.map((t) => {
-          if (t.id !== id || t.repeatable || t.completed) return t;
-          return {
-            ...t,
-            shelved,
-            order: !shelved && typeof t.order !== 'number' ? maxOrder + 1 : t.order,
-          };
-        }),
-      };
-    });
-  }, []);
+  const setTaskShelved = useCallback(
+    (id: string, shelved: boolean, unshelveDate?: string | null) => {
+      const cleanUnshelveDate =
+        shelved && typeof unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate)
+          ? unshelveDate
+          : null;
+
+      setData((prev) => {
+        const activeFinite = prev.tasks.filter((t) => !t.repeatable && !t.completed && !t.shelved);
+        const maxOrder = activeFinite.reduce(
+          (max, t) => (typeof t.order === 'number' ? Math.max(max, t.order) : max),
+          -1
+        );
+        return {
+          ...prev,
+          tasks: prev.tasks.map((t) => {
+            if (t.id !== id || t.repeatable || t.completed) return t;
+            return {
+              ...t,
+              shelved,
+              unshelveDate: shelved ? cleanUnshelveDate : null,
+              order: !shelved && typeof t.order !== 'number' ? maxOrder + 1 : t.order,
+            };
+          }),
+        };
+      });
+    },
+    []
+  );
 
   const reorderFiniteTasks = useCallback((orderedIds: string[]) => {
     if (orderedIds.length === 0) return;
@@ -729,7 +841,7 @@ export function useAppStore() {
           input.markTaskComplete && input.category === 'accomplishment' && input.sourceItemId
             ? prev.tasks.map((t) =>
                 t.id === input.sourceItemId && !t.repeatable
-                  ? { ...t, completed: true, shelved: false, completedAt: nowIso }
+                  ? { ...t, completed: true, shelved: false, unshelveDate: null, completedAt: nowIso }
                   : t
               )
             : prev.tasks,
@@ -896,8 +1008,10 @@ export function useAppStore() {
         }
 
         if (mode === 'replace') {
+          const unshelved = applyAutoUnshelve(cleaned.tasks, getTodayKey());
           setData({
             ...cleaned,
+            tasks: unshelved.tasks,
             backup: {
               lastExportAt: cleaned.backup.lastExportAt ?? new Date().toISOString(),
               logsSinceExport: 0,
@@ -915,9 +1029,11 @@ export function useAppStore() {
             const seen = new Set(existing.map((i) => i.id));
             return [...existing, ...incoming.filter((i) => !seen.has(i.id))];
           };
+          const mergedTasks = mergeById(prev.tasks, cleaned.tasks);
+          const unshelved = applyAutoUnshelve(mergedTasks, getTodayKey());
           return {
             ...prev,
-            tasks: mergeById(prev.tasks, cleaned.tasks),
+            tasks: unshelved.tasks,
             pleasureItems: mergeById(prev.pleasureItems, cleaned.pleasureItems),
             logs: mergeById(prev.logs, cleaned.logs),
             moods: { ...prev.moods, ...cleaned.moods },

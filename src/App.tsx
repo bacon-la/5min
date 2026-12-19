@@ -12,7 +12,7 @@ import { StatsView } from './components/StatsView';
 import { TimerOverlay } from './components/TimerOverlay';
 import { useAppStore } from './hooks/useAppStore';
 import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
-import { formatReadableDate, getTodayKey } from './utils/dates';
+import { formatReadableDate, formatShortWeekLabel, getTodayKey } from './utils/dates';
 
 const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Calendar', icon: CalendarDays },
@@ -162,10 +162,14 @@ export default function App() {
     setCompletingTask(null);
   };
 
-  const handleMoveTaskToLater = (task: ListItem) => {
-    setTaskShelved(task.id, true);
+  const handleMoveTaskToLater = (task: ListItem, unshelveDate: string | null) => {
+    setTaskShelved(task.id, true, unshelveDate);
     setCompletingTask(null);
-    setToast(`Moved "${task.title}" to Later.`);
+    setToast(
+      unshelveDate
+        ? `Moved "${task.title}" to Later (returns ${formatShortWeekLabel(unshelveDate)}).`
+        : `Moved "${task.title}" to Later.`
+    );
   };
 
   const handleDownloadBackup = () => {

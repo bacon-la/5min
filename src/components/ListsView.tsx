@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem, SubtaskItem } from '../types';
+import { addDays, formatShortWeekLabel, getTodayKey } from '../utils/dates';
 
 interface ListsViewProps {
   tasks: ListItem[];
@@ -39,11 +41,12 @@ interface ListsViewProps {
       difficulty?: Difficulty;
       repeatable?: boolean;
       shelved?: boolean;
+      unshelveDate?: string | null;
       subtasks?: SubtaskItem[];
     }
   ) => void;
   onSetTaskCompleted: (id: string, completed: boolean) => void;
-  onSetTaskShelved: (id: string, shelved: boolean) => void;
+  onSetTaskShelved: (id: string, shelved: boolean, unshelveDate?: string | null) => void;
   onReorderFiniteTasks: (orderedIds: string[]) => void;
   onMoveFiniteTask: (id: string, direction: 'up' | 'down') => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
@@ -130,6 +133,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   const [editDifficulty, setEditDifficulty] = useState<Difficulty>(3);
   const [editRepeatable, setEditRepeatable] = useState<boolean>(false);
   const [editShelved, setEditShelved] = useState<boolean>(false);
+  const [editUnshelveDate, setEditUnshelveDate] = useState<string>('');
   const [editSubtasks, setEditSubtasks] = useState<SubtaskItem[]>([]);
   const [editSubtaskDraft, setEditSubtaskDraft] = useState('');
 
@@ -220,6 +224,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     setEditDifficulty(item.difficulty);
     setEditRepeatable(isAcc ? Boolean(item.repeatable) : true);
     setEditShelved(Boolean(item.shelved));
+    setEditUnshelveDate(item.unshelveDate ?? '');
     setEditSubtasks(item.subtasks ? item.subtasks.map((s) => ({ ...s })) : []);
     setEditSubtaskDraft('');
     setQuickSubtaskTaskId(null);
@@ -253,12 +258,17 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           },
         ]
       : editSubtasks;
+    const cleanUnshelveDate =
+      isAcc && !editRepeatable && editShelved && /^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
+        ? editUnshelveDate
+        : null;
 
     onUpdateItem(category, id, {
       title: editTitle,
       difficulty: editDifficulty,
       repeatable: isAcc ? editRepeatable : true,
       shelved: isAcc && !editRepeatable ? editShelved : false,
+      unshelveDate: cleanUnshelveDate,
       subtasks: isAcc && !editRepeatable ? finalSubtasks : [],
     });
     setEditingId(null);
@@ -365,55 +375,114 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
 
             {/* Priority reorder & Move to Later controls (finite Accomplishment tasks only) */}
             {isAcc && !editRepeatable && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {!editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={finiteIndex <= 0}
-                      onClick={() => onMoveFiniteTask(item.id, 'up')}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Move Up</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={finiteIndex >= finiteActiveItems.length - 1}
-                      onClick={() => onMoveFiniteTask(item.id, 'down')}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Move Down</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextShelved = !editShelved;
-                    setEditShelved(nextShelved);
-                    onSetTaskShelved(item.id, nextShelved);
-                    setEditingId(null);
-                  }}
-                  className={`ml-auto min-h-[36px] px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
-                    editShelved
-                      ? 'bg-[#d68563]/16 border-[#d68563]/45 text-[#e6a082] hover:bg-[#d68563]/25'
-                      : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                  }`}
-                >
-                  {editShelved ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
                     <>
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Restore to Active</span>
-                    </>
-                  ) : (
-                    <>
-                      <Archive className="w-3.5 h-3.5 text-[#9aa6b5]" aria-hidden="true" />
-                      <span>Move to Later</span>
+                      <button
+                        type="button"
+                        disabled={finiteIndex <= 0}
+                        onClick={() => onMoveFiniteTask(item.id, 'up')}
+                        className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Move Up</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={finiteIndex >= finiteActiveItems.length - 1}
+                        onClick={() => onMoveFiniteTask(item.id, 'down')}
+                        className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Move Down</span>
+                      </button>
                     </>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editShelved) {
+                        setEditShelved(false);
+                        setEditUnshelveDate('');
+                        if (item.shelved) {
+                          onSetTaskShelved(item.id, false);
+                          setEditingId(null);
+                        }
+                      } else {
+                        setEditShelved(true);
+                      }
+                    }}
+                    className={`ml-auto min-h-[36px] px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
+                      editShelved
+                        ? 'bg-[#d68563]/16 border-[#d68563]/45 text-[#e6a082] hover:bg-[#d68563]/25'
+                        : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
+                    }`}
+                  >
+                    {editShelved ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Restore to Active</span>
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="w-3.5 h-3.5 text-[#9aa6b5]" aria-hidden="true" />
+                        <span>Move to Later</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Optional Auto-Return Date editor when task is shelved */}
+                {editShelved && (
+                  <div className="rounded-xl bg-[#192028] border border-white/[0.08] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`edit-unshelve-date-${item.id}`}
+                        className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1"
+                      >
+                        <Calendar className="w-3.5 h-3.5 text-[#8492a3]" aria-hidden="true" />
+                        <span>Auto-return date (optional)</span>
+                      </label>
+                      <span className="text-[11px] text-[#c7d0db] tabular-nums">
+                        {/^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
+                          ? `Returns ${formatShortWeekLabel(editUnshelveDate)}`
+                          : 'Indefinite'}
+                      </span>
+                    </div>
+                    <input
+                      id={`edit-unshelve-date-${item.id}`}
+                      type="date"
+                      value={editUnshelveDate}
+                      onChange={(e) => setEditUnshelveDate(e.target.value)}
+                      className="w-full min-h-[38px] rounded-lg bg-[#12161b] border border-white/[0.12] px-2.5 text-xs text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+                    />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { label: 'Tomorrow', value: addDays(getTodayKey(), 1) },
+                        { label: '+3 days', value: addDays(getTodayKey(), 3) },
+                        { label: '+1 week', value: addDays(getTodayKey(), 7) },
+                        { label: 'No date', value: '' },
+                      ].map((preset) => {
+                        const selected = editUnshelveDate === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setEditUnshelveDate(preset.value)}
+                            className={`min-h-[32px] rounded-lg border text-[11px] font-medium transition whitespace-nowrap ${
+                              selected
+                                ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                                : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1055,15 +1124,20 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           {showLater && (
             <ul className="mt-1 space-y-1">
               {shelvedItems.map((item) => {
+                if (editingId === item.id) {
+                  return renderItemRow(item);
+                }
                 const loggedMins = itemLoggedMinutes[item.id] ?? 0;
                 const subCount = item.subtasks?.length ?? 0;
+                const hasReturnDate =
+                  typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate);
                 return (
                   <li
                     key={item.id}
                     className="rounded-lg bg-[#12161b]/55 border border-white/[0.05] py-1.5 px-2.5 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-2">
+                      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
                         <p className="text-xs font-medium text-[#9aa6b5] truncate">{item.title}</p>
                         {loggedMins > 0 && (
                           <span className="text-[11px] text-[#e6a082]/80 font-mono tabular-nums shrink-0">
@@ -1071,9 +1145,19 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                           </span>
                         )}
                       </div>
-                      {subCount > 0 && (
-                        <p className="text-[11px] text-[#6e7b8b] leading-tight">
-                          {item.subtasks!.filter((s) => s.completed).length}/{subCount} sub-items
+                      {(hasReturnDate || subCount > 0) && (
+                        <p className="mt-0.5 text-[11px] text-[#6e7b8b] leading-tight flex flex-wrap items-center gap-x-1.5">
+                          {hasReturnDate && (
+                            <span className="text-[#8ea9bf] tabular-nums">
+                              Returns {formatShortWeekLabel(item.unshelveDate!)}
+                            </span>
+                          )}
+                          {hasReturnDate && subCount > 0 && <span aria-hidden="true">·</span>}
+                          {subCount > 0 && (
+                            <span>
+                              {item.subtasks!.filter((s) => s.completed).length}/{subCount} sub-items
+                            </span>
+                          )}
                         </p>
                       )}
                     </div>
@@ -1086,6 +1170,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                       >
                         <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Restore</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => beginEdit(item)}
+                        aria-label={`Edit ${item.title}`}
+                        title="Edit task or return date"
+                        className="h-8 w-8 flex items-center justify-center rounded-lg text-[#6e7b8b] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
