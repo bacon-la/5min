@@ -720,7 +720,7 @@ export function useAppStore() {
     });
   }, []);
 
-  const moveFiniteTask = useCallback((id: string, direction: 'up' | 'down') => {
+  const moveFiniteTask = useCallback((id: string, direction: 'up' | 'down' | 'top') => {
     setData((prev) => {
       const activeFinite = prev.tasks
         .map((t, index) => ({ t, index }))
@@ -734,8 +734,9 @@ export function useAppStore() {
 
       const idx = activeFinite.findIndex((t) => t.id === id);
       if (idx === -1) return prev;
-      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= activeFinite.length) return prev;
+      const targetIdx =
+        direction === 'top' ? 0 : direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= activeFinite.length || targetIdx === idx) return prev;
 
       const nextActive = [...activeFinite];
       const [moved] = nextActive.splice(idx, 1);

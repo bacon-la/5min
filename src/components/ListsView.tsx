@@ -1,15 +1,15 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ArrowUpToLine,
   Calendar,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
   Edit3,
-  GripVertical,
   Play,
   Plus,
   Repeat,
@@ -47,8 +47,7 @@ interface ListsViewProps {
   ) => void;
   onSetTaskCompleted: (id: string, completed: boolean) => void;
   onSetTaskShelved: (id: string, shelved: boolean, unshelveDate?: string | null) => void;
-  onReorderFiniteTasks: (orderedIds: string[]) => void;
-  onMoveFiniteTask: (id: string, direction: 'up' | 'down') => void;
+  onMoveFiniteTask: (id: string, direction: 'up' | 'down' | 'top') => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
   onAddSubtask: (taskId: string, text: string) => void;
   onRequestCompleteTask: (task: ListItem) => void;
@@ -88,7 +87,6 @@ interface CategoryColumnProps {
   onUpdateItem: ListsViewProps['onUpdateItem'];
   onSetTaskCompleted: ListsViewProps['onSetTaskCompleted'];
   onSetTaskShelved: ListsViewProps['onSetTaskShelved'];
-  onReorderFiniteTasks: ListsViewProps['onReorderFiniteTasks'];
   onMoveFiniteTask: ListsViewProps['onMoveFiniteTask'];
   onToggleSubtask: ListsViewProps['onToggleSubtask'];
   onAddSubtask: ListsViewProps['onAddSubtask'];
@@ -106,7 +104,6 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   onUpdateItem,
   onSetTaskCompleted,
   onSetTaskShelved,
-  onReorderFiniteTasks,
   onMoveFiniteTask,
   onToggleSubtask,
   onAddSubtask,
@@ -141,13 +138,10 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   const [quickSubtaskTaskId, setQuickSubtaskTaskId] = useState<string | null>(null);
   const [quickSubtaskText, setQuickSubtaskText] = useState('');
 
-  // Collapsible drawers
+  // Collapsible drawers & tap-based reorder mode
   const [showLater, setShowLater] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
-
-  // Pointer-based drag reordering state for active finite Accomplishment tasks
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const finiteListRef = useRef<HTMLUListElement | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
 
   const { repeatableItems, finiteActiveItems, shelvedItems, completedItems } = useMemo(() => {
     if (!isAcc) {
@@ -290,63 +284,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     setQuickSubtaskText('');
   };
 
-  // Pointer drag handlers for mobile-friendly vertical reordering of active finite tasks
-  const handleDragPointerDown = (e: React.PointerEvent<HTMLButtonElement>, itemId: string) => {
-    if (finiteActiveItems.length < 2) return;
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore pointer capture errors on unsupported browsers
-    }
-    setDraggingId(itemId);
-  };
-
-  const handleDragPointerMove = (e: React.PointerEvent<HTMLButtonElement>, itemId: string) => {
-    if (draggingId !== itemId || !finiteListRef.current) return;
-    e.preventDefault();
-
-    const rows = Array.from(
-      finiteListRef.current.querySelectorAll<HTMLLIElement>(':scope > li[data-finite-task-id]')
-    );
-    if (rows.length < 2) return;
-
-    const currentIds = finiteActiveItems.map((t) => t.id);
-    const currentIdx = currentIds.indexOf(itemId);
-    if (currentIdx === -1) return;
-
-    let targetIdx = currentIdx;
-    for (let i = 0; i < rows.length; i++) {
-      const rect = rows[i].getBoundingClientRect();
-      const midY = rect.top + rect.height / 2;
-      if (e.clientY < midY) {
-        targetIdx = i;
-        break;
-      }
-      targetIdx = i;
-    }
-
-    if (targetIdx !== currentIdx) {
-      const nextIds = [...currentIds];
-      const [moved] = nextIds.splice(currentIdx, 1);
-      nextIds.splice(targetIdx, 0, moved);
-      onReorderFiniteTasks(nextIds);
-    }
-  };
-
-  const handleDragPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (draggingId !== null) {
-      try {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-        // Ignore
-      }
-      setDraggingId(null);
-    }
-  };
+  const effectiveReordering = isAcc && isReordering && finiteActiveItems.length >= 2;
 
   const renderItemRow = (item: ListItem) => {
     const isEditing = editingId === item.id;
@@ -354,12 +292,12 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     const loggedMins = itemLoggedMinutes[item.id] ?? 0;
     const finiteIndex = isFiniteTask ? finiteActiveItems.findIndex((t) => t.id === item.id) : -1;
     const subtasks = isFiniteTask && item.subtasks ? item.subtasks : [];
-    const isDragging = draggingId === item.id;
-    const canDrag = isFiniteTask && finiteActiveItems.length > 1;
+    const showReorderControls =
+      effectiveReordering && isFiniteTask && !item.shelved && !item.completed && finiteIndex !== -1;
 
     if (isEditing) {
       return (
-        <li key={item.id} data-finite-task-id={isFiniteTask ? item.id : undefined}>
+        <li key={item.id}>
           <form
             onSubmit={(e) => handleEditSave(e, item.id)}
             className="rounded-xl bg-[#12161b] border border-white/[0.12] p-3 space-y-3"
@@ -678,46 +616,21 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     return (
       <li
         key={item.id}
-        data-finite-task-id={isFiniteTask ? item.id : undefined}
-        className={`rounded-xl border py-2 px-3 transition-shadow ${
-          isDragging
-            ? 'bg-[#212a34] border-[#d68563] ring-1 ring-[#d68563]/60 shadow-lg relative z-10'
-            : 'bg-[#12161b]/75 border-white/[0.06]'
-        }`}
+        className="rounded-xl bg-[#12161b]/75 border border-white/[0.06] py-2 px-3"
       >
         {/* Main compact horizontal row */}
-        <div className="flex items-center gap-2">
-          {/* Left: Drag handle + Prominent circular Done button (finite Accomplishment tasks only) */}
+        <div className="flex items-center gap-2.5">
+          {/* Left: Prominent circular Done button (finite Accomplishment tasks only) */}
           {isFiniteTask && (
-            <div className="flex items-center gap-1 shrink-0 -ml-1">
-              <button
-                type="button"
-                aria-label={`Drag to reorder ${item.title}`}
-                title={canDrag ? 'Drag to reorder' : 'Task order'}
-                onPointerDown={(e) => handleDragPointerDown(e, item.id)}
-                onPointerMove={(e) => handleDragPointerMove(e, item.id)}
-                onPointerUp={handleDragPointerEnd}
-                onPointerCancel={handleDragPointerEnd}
-                onContextMenu={(e) => e.preventDefault()}
-                style={{ touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
-                className={`h-8 w-5 flex items-center justify-center rounded text-[#6e7b8b] touch-none select-none ${
-                  canDrag
-                    ? 'cursor-grab active:cursor-grabbing hover:text-[#c7d0db]'
-                    : 'opacity-35 cursor-default'
-                }`}
-              >
-                <GripVertical className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onRequestCompleteTask(item)}
-                aria-label={`Mark ${item.title} done`}
-                title="Mark done"
-                className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full border-[1.5px] border-[#d68563] bg-[#d68563]/16 text-[#d68563] hover:bg-[#d68563] hover:text-[#12161b] active:scale-95 transition"
-              >
-                <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onRequestCompleteTask(item)}
+              aria-label={`Mark ${item.title} done`}
+              title="Mark done"
+              className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full border-[1.5px] border-[#d68563] bg-[#d68563]/16 text-[#d68563] hover:bg-[#d68563] hover:text-[#12161b] active:scale-95 transition"
+            >
+              <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+            </button>
           )}
 
           {/* Center: Task title + subtle inline time badge (only when > 0m) + compact metadata */}
@@ -752,7 +665,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                   <span>{DIFFICULTY_LABELS[item.difficulty]}</span>
                 </>
               )}
-              {isFiniteTask && quickSubtaskTaskId !== item.id && (
+              {isFiniteTask && quickSubtaskTaskId !== item.id && !showReorderControls && (
                 <>
                   <span aria-hidden="true">·</span>
                   <button
@@ -767,44 +680,79 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
             </div>
           </div>
 
-          {/* Right: Compact Start Timer button + Edit icon */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                onStartTimer({
-                  category,
-                  title: item.title,
-                  difficulty: item.difficulty,
-                  sourceItemId: item.id,
-                })
-              }
-              aria-label={`Start timer for ${item.title}`}
-              title="Start 5-min timer"
-              style={{
-                backgroundColor: `${accentHex}1c`,
-                borderColor: `${accentHex}55`,
-                color: accentHex,
-              }}
-              className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg border hover:brightness-110 active:scale-95 transition shrink-0"
-            >
-              <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => beginEdit(item)}
-              aria-label={`Edit ${item.title}`}
-              title="Edit item"
-              className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
-            >
-              <Edit3 className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
+          {/* Right: Reorder buttons (when Reorder mode is active) OR Compact Play + Edit buttons */}
+          {showReorderControls ? (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                disabled={finiteIndex <= 0}
+                onClick={() => onMoveFiniteTask(item.id, 'up')}
+                aria-label={`Move ${item.title} up`}
+                title="Move up"
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#192028] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+              >
+                <ArrowUp className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={finiteIndex >= finiteActiveItems.length - 1}
+                onClick={() => onMoveFiniteTask(item.id, 'down')}
+                aria-label={`Move ${item.title} down`}
+                title="Move down"
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#192028] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+              >
+                <ArrowDown className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={finiteIndex <= 0}
+                onClick={() => onMoveFiniteTask(item.id, 'top')}
+                aria-label={`Move ${item.title} to top`}
+                title="Move to top"
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg bg-[#d68563]/14 border border-[#d68563]/35 text-[#e6a082] hover:bg-[#d68563]/24 active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+              >
+                <ArrowUpToLine className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onStartTimer({
+                    category,
+                    title: item.title,
+                    difficulty: item.difficulty,
+                    sourceItemId: item.id,
+                  })
+                }
+                aria-label={`Start timer for ${item.title}`}
+                title="Start 5-min timer"
+                style={{
+                  backgroundColor: `${accentHex}1c`,
+                  borderColor: `${accentHex}55`,
+                  color: accentHex,
+                }}
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg border hover:brightness-110 active:scale-95 transition shrink-0"
+              >
+                <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => beginEdit(item)}
+                aria-label={`Edit ${item.title}`}
+                title="Edit item"
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+              >
+                <Edit3 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Lightweight Sub-Items (hidden completely when none exist) */}
         {showSubtaskArea && (
-          <div className="mt-1.5 pl-[56px] pr-1 space-y-1">
+          <div className="mt-1.5 pl-[42px] pr-1 space-y-1">
             {subtasks.length > 0 && (
               <ul className="space-y-0.5">
                 {subtasks.map((sub) => (
@@ -1084,27 +1032,45 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               : 'Add low-effort activities that bring calm, curiosity, or enjoyment.'}
           </p>
         </div>
-      ) : isAcc && repeatableItems.length > 0 && finiteActiveItems.length > 0 ? (
+      ) : isAcc && finiteActiveItems.length > 0 ? (
         <div className="mt-2.5 space-y-2.5">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
-              Finite Tasks
-            </p>
-            <ul ref={finiteListRef} className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 mb-1.5 px-0.5">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3]">
+                Finite Tasks
+              </p>
+              {finiteActiveItems.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(null);
+                    setQuickSubtaskTaskId(null);
+                    setIsReordering((v) => !v);
+                  }}
+                  aria-pressed={effectiveReordering}
+                  className={`min-h-[26px] px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
+                    effectiveReordering
+                      ? 'bg-[#d68563] text-[#12161b] hover:brightness-105'
+                      : 'bg-white/[0.05] text-[#9aa6b5] hover:bg-white/[0.09] hover:text-[#f2f4f7]'
+                  }`}
+                >
+                  {effectiveReordering ? 'Done' : 'Reorder'}
+                </button>
+              )}
+            </div>
+            <ul className="space-y-1.5">
               {finiteActiveItems.map(renderItemRow)}
             </ul>
           </div>
-          <div className="pt-2.5 border-t border-white/[0.08]">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
-              Repeatable
-            </p>
-            <ul className="space-y-1.5">{repeatableItems.map(renderItemRow)}</ul>
-          </div>
+          {repeatableItems.length > 0 && (
+            <div className="pt-2.5 border-t border-white/[0.08]">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
+                Repeatable
+              </p>
+              <ul className="space-y-1.5">{repeatableItems.map(renderItemRow)}</ul>
+            </div>
+          )}
         </div>
-      ) : isAcc && finiteActiveItems.length > 0 ? (
-        <ul ref={finiteListRef} className="mt-2.5 space-y-1.5">
-          {finiteActiveItems.map(renderItemRow)}
-        </ul>
       ) : (
         <ul className="mt-2.5 space-y-1.5">{activeItems.map(renderItemRow)}</ul>
       )}
@@ -1268,7 +1234,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onUpdateItem,
   onSetTaskCompleted,
   onSetTaskShelved,
-  onReorderFiniteTasks,
   onMoveFiniteTask,
   onToggleSubtask,
   onAddSubtask,
@@ -1324,7 +1289,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
         <div className="hidden lg:block">
           <h1 className="text-lg font-bold text-[#f2f4f7] leading-tight">Browse Lists</h1>
           <p className="text-xs text-[#9aa6b5] mt-0.5">
-            Drag to prioritize finite tasks, tap checkboxes to break work down, or hit play to start a timer.
+            Prioritize finite tasks with Reorder, check off sub-items, or hit play to start a timer.
           </p>
         </div>
       </div>
@@ -1340,7 +1305,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}
             onSetTaskShelved={onSetTaskShelved}
-            onReorderFiniteTasks={onReorderFiniteTasks}
             onMoveFiniteTask={onMoveFiniteTask}
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}
@@ -1360,7 +1324,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onUpdateItem={onUpdateItem}
             onSetTaskCompleted={onSetTaskCompleted}
             onSetTaskShelved={onSetTaskShelved}
-            onReorderFiniteTasks={onReorderFiniteTasks}
             onMoveFiniteTask={onMoveFiniteTask}
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}

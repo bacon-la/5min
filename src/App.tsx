@@ -32,7 +32,6 @@ export default function App() {
     updateListItem,
     setTaskCompleted,
     setTaskShelved,
-    reorderFiniteTasks,
     moveFiniteTask,
     toggleSubtask,
     addSubtask,
@@ -277,7 +276,6 @@ export default function App() {
             onUpdateItem={updateListItem}
             onSetTaskCompleted={setTaskCompleted}
             onSetTaskShelved={setTaskShelved}
-            onReorderFiniteTasks={reorderFiniteTasks}
             onMoveFiniteTask={moveFiniteTask}
             onToggleSubtask={toggleSubtask}
             onAddSubtask={addSubtask}
