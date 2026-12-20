@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronRight,
   Pause,
   Play,
   Plus,
@@ -18,6 +19,7 @@ import {
   Difficulty,
   FIVE_MINUTE_THRESHOLD,
   ListItem,
+  SubtaskItem,
 } from '../types';
 import { playFiveMinuteChime } from '../utils/audio';
 import { formatElapsedClock } from '../utils/dates';
@@ -34,7 +36,12 @@ interface TimerOverlayProps {
   onRequestStopAndSave: (minutes: number, difficulty: Difficulty) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
   onAddSubtask: (taskId: string, text: string) => void;
-  onMoveSubtask: (taskId: string, subtaskId: string, direction: 'up' | 'down') => void;
+  onMoveSubtask: (
+    taskId: string,
+    subtaskId: string,
+    direction: 'up' | 'down',
+    visibleSubtaskIds?: string[]
+  ) => void;
 }
 
 const FIVE_MIN_SECONDS = FIVE_MINUTE_THRESHOLD * 60;
@@ -67,17 +74,32 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   const [isReorderingSubtasks, setIsReorderingSubtasks] = useState(false);
   const [showEmptySubtaskInput, setShowEmptySubtaskInput] = useState(false);
   const [newSubtaskText, setNewSubtaskText] = useState('');
+  const [completedThisSessionIds, setCompletedThisSessionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [showPreviouslyCompleted, setShowPreviouslyCompleted] = useState(false);
 
-  // Reset UI states whenever a brand-new timer session starts
+  const hasActiveTimer = Boolean(timer);
+
+  // Reset session-scoped subtask tracking when a timer starts/switches task or closes
+  // (intentionally ignores Pause/Resume segmentStartedAtMs changes so mid-session check-offs persist)
+  useEffect(() => {
+    setCompletedThisSessionIds(new Set());
+    setShowPreviouslyCompleted(false);
+    setIsReorderingSubtasks(false);
+    setShowEmptySubtaskInput(false);
+    setNewSubtaskText('');
+    if (hasActiveTimer) {
+      setMinimized(false);
+    }
+  }, [hasActiveTimer, timer?.category, timer?.sourceItemId, timer?.title]);
+
+  // Keep elapsed display synced on timer start/resume
   useEffect(() => {
     if (timer) {
-      setMinimized(false);
-      setIsReorderingSubtasks(false);
-      setShowEmptySubtaskInput(false);
-      setNewSubtaskText('');
       setElapsedSeconds(computeElapsedSeconds(timer));
     }
-  }, [timer?.segmentStartedAtMs, timer?.category, timer?.sourceItemId, timer?.title]);
+  }, [timer?.segmentStartedAtMs, timer?.accumulatedSeconds]);
 
   // Live tick synced to wall-clock timestamps (stays accurate if phone screen locks)
   useEffect(() => {
@@ -128,8 +150,40 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   const compactStrokeOffset = compactCircumference * (1 - progressRatio);
 
   const subtasks = linkedItem?.subtasks ?? [];
+  const mainSubtasks = subtasks.filter(
+    (s) => !s.completed || completedThisSessionIds.has(s.id)
+  );
+  const previouslyCompletedSubtasks = subtasks.filter(
+    (s) => s.completed && !completedThisSessionIds.has(s.id)
+  );
+  const mainSubtaskIds = mainSubtasks.map((s) => s.id);
   const completedSubCount = subtasks.filter((s) => s.completed).length;
-  const effectiveReorderingSubtasks = isReorderingSubtasks && subtasks.length >= 2;
+  const effectiveReorderingSubtasks = isReorderingSubtasks && mainSubtasks.length >= 2;
+
+  const handleToggleMainSubtask = (sub: SubtaskItem) => {
+    if (!linkedItem) return;
+    setCompletedThisSessionIds((prev) => {
+      const next = new Set(prev);
+      if (!sub.completed) {
+        next.add(sub.id);
+      } else {
+        next.delete(sub.id);
+      }
+      return next;
+    });
+    onToggleSubtask(linkedItem.id, sub.id);
+  };
+
+  const handleUncheckPreviouslyCompleted = (sub: SubtaskItem) => {
+    if (!linkedItem) return;
+    setCompletedThisSessionIds((prev) => {
+      if (!prev.has(sub.id)) return prev;
+      const next = new Set(prev);
+      next.delete(sub.id);
+      return next;
+    });
+    onToggleSubtask(linkedItem.id, sub.id);
+  };
 
   const handleAddSubtaskSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -407,7 +461,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
                     <span className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3]">
                       Sub-items
                     </span>
-                    {subtasks.length >= 2 && (
+                    {mainSubtasks.length >= 2 && (
                       <button
                         type="button"
                         onClick={() => setIsReorderingSubtasks((v) => !v)}
@@ -428,69 +482,75 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
                     )}
                   </div>
 
-                  {/* Checklist Items */}
-                  <ul className="space-y-1.5">
-                    {subtasks.map((sub, idx) => (
-                      <li
-                        key={sub.id}
-                        className="rounded-xl bg-[#192028] border border-white/[0.07] px-3 py-2 flex items-center gap-2.5"
-                      >
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={sub.completed}
-                          onClick={() => onToggleSubtask(linkedItem.id, sub.id)}
-                          className="flex-1 min-w-0 min-h-[36px] flex items-center gap-3 text-left group"
+                  {/* Main Checklist Items (incomplete + checked off during this session) */}
+                  {mainSubtasks.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {mainSubtasks.map((sub, idx) => (
+                        <li
+                          key={sub.id}
+                          className="rounded-xl bg-[#192028] border border-white/[0.07] px-3 py-2 flex items-center gap-2.5"
                         >
-                          <span
-                            aria-hidden="true"
-                            style={
-                              sub.completed
-                                ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
-                                : { borderColor: `${accentHex}99` }
-                            }
-                            className="h-5 w-5 shrink-0 rounded-md border-[1.5px] flex items-center justify-center transition"
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={sub.completed}
+                            onClick={() => handleToggleMainSubtask(sub)}
+                            className="flex-1 min-w-0 min-h-[36px] flex items-center gap-3 text-left group"
                           >
-                            {sub.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </span>
-                          <span
-                            className={`text-sm leading-snug break-words transition ${
-                              sub.completed
-                                ? 'line-through text-[#6e7b8b]'
-                                : 'text-[#f2f4f7] group-hover:text-white'
-                            }`}
-                          >
-                            {sub.text}
-                          </span>
-                        </button>
+                            <span
+                              aria-hidden="true"
+                              style={
+                                sub.completed
+                                  ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
+                                  : { borderColor: `${accentHex}99` }
+                              }
+                              className="h-5 w-5 shrink-0 rounded-md border-[1.5px] flex items-center justify-center transition"
+                            >
+                              {sub.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </span>
+                            <span
+                              className={`text-sm leading-snug break-words transition ${
+                                sub.completed
+                                  ? 'line-through text-[#6e7b8b]'
+                                  : 'text-[#f2f4f7] group-hover:text-white'
+                              }`}
+                            >
+                              {sub.text}
+                            </span>
+                          </button>
 
-                        {effectiveReorderingSubtasks && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx <= 0}
-                              onClick={() => onMoveSubtask(linkedItem.id, sub.id, 'up')}
-                              aria-label={`Move ${sub.text} up`}
-                              title="Move up"
-                              className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#12161b] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
-                            >
-                              <ArrowUp className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx >= subtasks.length - 1}
-                              onClick={() => onMoveSubtask(linkedItem.id, sub.id, 'down')}
-                              aria-label={`Move ${sub.text} down`}
-                              title="Move down"
-                              className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#12161b] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
-                            >
-                              <ArrowDown className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                          {effectiveReorderingSubtasks && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx <= 0}
+                                onClick={() =>
+                                  onMoveSubtask(linkedItem.id, sub.id, 'up', mainSubtaskIds)
+                                }
+                                aria-label={`Move ${sub.text} up`}
+                                title="Move up"
+                                className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#12161b] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+                              >
+                                <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx >= mainSubtasks.length - 1}
+                                onClick={() =>
+                                  onMoveSubtask(linkedItem.id, sub.id, 'down', mainSubtaskIds)
+                                }
+                                aria-label={`Move ${sub.text} down`}
+                                title="Move down"
+                                className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#12161b] border border-white/[0.1] text-[#d9e0e8] hover:bg-[#212a34] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed transition shrink-0"
+                              >
+                                <ArrowDown className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
                   {/* Compact Inline "+ Add sub-item" Input */}
                   <form onSubmit={handleAddSubtaskSubmit} className="flex items-center gap-2 pt-0.5">
@@ -522,6 +582,59 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
                       <span>Add</span>
                     </button>
                   </form>
+
+                  {/* Collapsible Previously Completed Subtasks Drawer */}
+                  {previouslyCompletedSubtasks.length > 0 && (
+                    <div className="pt-2 border-t border-white/[0.07]">
+                      <button
+                        type="button"
+                        onClick={() => setShowPreviouslyCompleted((v) => !v)}
+                        aria-expanded={showPreviouslyCompleted}
+                        className="w-full min-h-[36px] px-0.5 flex items-center justify-between text-xs font-medium text-[#8492a3] hover:text-[#f2f4f7] transition"
+                      >
+                        <span>Completed ({previouslyCompletedSubtasks.length})</span>
+                        {showPreviouslyCompleted ? (
+                          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      {showPreviouslyCompleted && (
+                        <ul className="mt-1.5 space-y-1">
+                          {previouslyCompletedSubtasks.map((sub) => (
+                            <li
+                              key={sub.id}
+                              className="rounded-xl bg-[#192028]/60 border border-white/[0.05] px-3 py-1.5"
+                            >
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={true}
+                                onClick={() => handleUncheckPreviouslyCompleted(sub)}
+                                className="w-full min-h-[32px] flex items-center gap-2.5 text-left group"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    backgroundColor: `${accentHex}cc`,
+                                    borderColor: `${accentHex}cc`,
+                                    color: '#12161b',
+                                  }}
+                                  className="h-4 w-4 shrink-0 rounded-[5px] border flex items-center justify-center transition"
+                                >
+                                  <Check className="w-3 h-3 stroke-[3]" />
+                                </span>
+                                <span className="text-xs leading-snug break-words line-through text-[#6e7b8b] group-hover:text-[#9aa6b5] transition">
+                                  {sub.text}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </section>

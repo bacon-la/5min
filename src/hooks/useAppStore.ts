@@ -941,10 +941,42 @@ export function useAppStore() {
   }, []);
 
   const moveSubtask = useCallback(
-    (taskId: string, subtaskId: string, direction: 'up' | 'down') => {
+    (
+      taskId: string,
+      subtaskId: string,
+      direction: 'up' | 'down',
+      visibleSubtaskIds?: string[]
+    ) => {
       const updateItems = (list: ListItem[]) =>
         list.map((t) => {
           if (t.id !== taskId || !t.subtasks || t.subtasks.length < 2) return t;
+
+          if (visibleSubtaskIds && visibleSubtaskIds.length >= 2) {
+            const visibleSet = new Set(visibleSubtaskIds);
+            const visibleIndices: number[] = [];
+            const visibleItems: SubtaskItem[] = [];
+            t.subtasks.forEach((s, i) => {
+              if (visibleSet.has(s.id)) {
+                visibleIndices.push(i);
+                visibleItems.push(s);
+              }
+            });
+            const visIdx = visibleItems.findIndex((s) => s.id === subtaskId);
+            if (visIdx === -1) return t;
+            const targetVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
+            if (targetVisIdx < 0 || targetVisIdx >= visibleItems.length) return t;
+
+            const reorderedVisible = [...visibleItems];
+            const [moved] = reorderedVisible.splice(visIdx, 1);
+            reorderedVisible.splice(targetVisIdx, 0, moved);
+
+            const next = [...t.subtasks];
+            visibleIndices.forEach((slotIdx, i) => {
+              next[slotIdx] = reorderedVisible[i];
+            });
+            return { ...t, subtasks: next };
+          }
+
           const idx = t.subtasks.findIndex((s) => s.id === subtaskId);
           if (idx === -1) return t;
           const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
