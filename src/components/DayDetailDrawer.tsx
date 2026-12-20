@@ -1,13 +1,19 @@
 import React, { useEffect } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
-import { Category, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
-import { formatFullDate, formatTimeShort } from '../utils/dates';
+import { Category, Difficulty, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
+import {
+  formatCompactDuration,
+  formatFullDate,
+  formatLocal12HourTime,
+  getLogStartDate,
+} from '../utils/dates';
 import { DailyCheckIn } from './DailyCheckIn';
 
 interface DayDetailContentProps {
   dateKey: string;
   summary?: DaySummary;
+  itemDifficultyById: Record<string, Difficulty>;
   onSetMood: (dateKey: string, mood: MoodScore | null) => void;
   onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
   onSetNote: (dateKey: string, note: string) => void;
@@ -19,6 +25,7 @@ interface DayDetailContentProps {
 export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   dateKey,
   summary,
+  itemDifficultyById,
   onSetMood,
   onSetEnergy,
   onSetNote,
@@ -140,57 +147,75 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             <ul className="divide-y divide-white/[0.07] border-t border-b border-white/[0.07]">
               {logs.map((log) => {
                 const isAcc = log.category === 'accomplishment';
+                const startDate = getLogStartDate(log);
+                const startTimeLabel = startDate ? formatLocal12HourTime(startDate) : '';
+                const durationLabel =
+                  log.minutes === 0 && log.isCompletion
+                    ? 'Done'
+                    : formatCompactDuration(log.minutes);
+                const timeAndDuration = startTimeLabel
+                  ? `${startTimeLabel} · ${durationLabel}`
+                  : durationLabel;
+
+                const rawRating =
+                  typeof log.difficulty === 'number' &&
+                  log.difficulty >= 1 &&
+                  log.difficulty <= 5
+                    ? log.difficulty
+                    : log.sourceItemId
+                    ? itemDifficultyById[log.sourceItemId]
+                    : undefined;
+                const rating =
+                  typeof rawRating === 'number' && rawRating >= 1 && rawRating <= 5
+                    ? rawRating
+                    : undefined;
+
                 return (
-                  <li key={log.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span
-                        aria-hidden="true"
-                        className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                          isAcc
-                            ? 'bg-[#d68563]/18 text-[#d68563]'
-                            : 'bg-[#85ab8e]/18 text-[#85ab8e]'
-                        }`}
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#f2f4f7] break-words">
-                          {log.title}
-                        </p>
-                        {log.note && (
-                          <p className="mt-1 text-xs text-[#c7d0db] leading-relaxed break-words">
-                            {log.note}
-                          </p>
-                        )}
-                        <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
-                          <span className={isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'}>
-                            {isAcc ? 'Accomplishment' : 'Pleasure'}
+                  <li key={log.id} className="py-3 flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                        isAcc
+                          ? 'bg-[#d68563]/18 text-[#d68563]'
+                          : 'bg-[#85ab8e]/18 text-[#85ab8e]'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      {/* Top Row: Prominent Start Time & Duration + Color-Coded Diff/Effort */}
+                      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
+                        <span className="font-mono text-sm font-semibold text-[#f2f4f7] tabular-nums leading-snug">
+                          {timeAndDuration}
+                        </span>
+                        {rating !== undefined && (
+                          <span
+                            className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                              isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
+                            }`}
+                          >
+                            {isAcc ? 'Diff' : 'Effort'} {rating}/5
                           </span>
-                          {log.isCompletion && (
-                            <>
-                              <span aria-hidden="true"> · </span>
-                              <span className="text-[#e6a082]">Completed</span>
-                            </>
-                          )}
-                          <span aria-hidden="true"> · </span>
-                          <span>{log.minutes} min</span>
-                          <span aria-hidden="true"> · </span>
-                          <span>Difficulty {log.difficulty}/5</span>
-                          {log.createdAt && (
-                            <>
-                              <span aria-hidden="true"> · </span>
-                              <span>{formatTimeShort(log.createdAt)}</span>
-                            </>
-                          )}
-                        </p>
+                        )}
                       </div>
+
+                      {/* Second Row: Activity Title & Optional Note */}
+                      <p className="mt-0.5 text-sm font-medium text-[#d9e0e8] leading-snug break-words">
+                        {log.title}
+                      </p>
+                      {log.note && (
+                        <p className="mt-0.5 text-xs text-[#8492a3] leading-relaxed break-words">
+                          {log.note}
+                        </p>
+                      )}
                     </div>
 
                     <button
                       type="button"
                       onClick={() => onDeleteLog(log.id)}
                       aria-label={`Delete ${log.title}`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+                      className="min-h-[40px] min-w-[40px] -mt-1.5 -mr-1.5 flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

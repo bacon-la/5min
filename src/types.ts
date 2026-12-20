@@ -44,6 +44,8 @@ export interface ActivityLog {
   sourceItemId?: string;
   /** True when this log recorded the completion of a finite Accomplishment task */
   isCompletion?: boolean;
+  /** Optional ISO timestamp when the timed session started */
+  startedAt?: string;
   createdAt: string;
 }
 
@@ -75,6 +77,8 @@ export interface ActiveTimer {
   title?: string;
   difficulty: Difficulty;
   sourceItemId?: string;
+  /** ISO timestamp when this timer session first started */
+  startedAt?: string;
   /** Epoch ms when the current running segment started */
   segmentStartedAtMs: number;
   /** Seconds accumulated before the current running segment */

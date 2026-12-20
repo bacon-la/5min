@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Plus } from 'lucide-react';
 import { BackupBanner } from './components/BackupBanner';
 import { BackupView } from './components/BackupView';
@@ -99,6 +99,17 @@ export default function App() {
     startTimer({ category });
   };
 
+  const itemDifficultyById = useMemo(() => {
+    const map: Record<string, Difficulty> = {};
+    for (const t of data.tasks) {
+      map[t.id] = t.difficulty;
+    }
+    for (const p of data.pleasureItems) {
+      map[p.id] = p.difficulty;
+    }
+    return map;
+  }, [data.tasks, data.pleasureItems]);
+
   const handleRequestStopAndSaveTimer = (minutes: number, difficulty: Difficulty) => {
     if (!activeTimer) return;
     pauseTimer();
@@ -109,6 +120,7 @@ export default function App() {
       difficulty,
       minutes,
       date: getTodayKey(),
+      startedAt: activeTimer.startedAt,
       fromTimer: true,
     });
   };
@@ -125,6 +137,7 @@ export default function App() {
     moveTaskToLater?: boolean;
     unshelveDate?: string | null;
     isCompletion?: boolean;
+    startedAt?: string;
     fromTimer?: boolean;
   }) => {
     const prevDay = daySummaries[input.date];
@@ -290,6 +303,7 @@ export default function App() {
         {activeTab === 'home' && (
           <CalendarView
             daySummaries={daySummaries}
+            itemDifficultyById={itemDifficultyById}
             showMoodOnCalendar={data.settings.showMoodOnCalendar}
             onToggleShowMood={(next) => updateSettings({ showMoodOnCalendar: next })}
             onSetMood={setDayMood}

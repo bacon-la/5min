@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
-import { Category, EnergyScore, MoodScore } from '../types';
+import { Category, Difficulty, EnergyScore, MoodScore } from '../types';
 import { buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
 import { DailyCheckIn } from './DailyCheckIn';
 import { DayDetailContent, DayDetailDrawer } from './DayDetailDrawer';
@@ -9,6 +9,7 @@ import { QuickStartBar } from './QuickStartBar';
 
 interface CalendarViewProps {
   daySummaries: Record<string, DaySummary>;
+  itemDifficultyById: Record<string, Difficulty>;
   showMoodOnCalendar: boolean;
   onToggleShowMood: (next: boolean) => void;
   onSetMood: (dateKey: string, mood: MoodScore | null) => void;
@@ -23,6 +24,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   daySummaries,
+  itemDifficultyById,
   showMoodOnCalendar,
   onToggleShowMood,
   onSetMood,
@@ -314,6 +316,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <DayDetailContent
             dateKey={selectedDateKey}
             summary={selectedSummary}
+            itemDifficultyById={itemDifficultyById}
             onSetMood={onSetMood}
             onSetEnergy={onSetEnergy}
             onSetNote={onSetNote}
@@ -328,6 +331,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           onClose={() => setMobileDrawerOpen(false)}
           dateKey={selectedDateKey}
           summary={selectedSummary}
+          itemDifficultyById={itemDifficultyById}
           onSetMood={onSetMood}
           onSetEnergy={onSetEnergy}
           onSetNote={onSetNote}

@@ -149,3 +149,61 @@ export function formatLoggedDuration(totalMinutes: number): string {
   const rem = mins % 60;
   return rem > 0 ? `${h}h ${rem}m logged` : `${h}h logged`;
 }
+
+/**
+ * Formats a duration in compact form: "20m", "1h", "1h 10m".
+ */
+export function formatCompactDuration(totalMinutes: number): string {
+  const mins = Math.max(0, Math.round(totalMinutes));
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+}
+
+/**
+ * Formats a Date into local 12-hour time like "2:15 PM".
+ */
+export function formatLocal12HourTime(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+/**
+ * Derives a session's local start Date when an actual time of day is available:
+ * 1. Explicit `startedAt` timestamp (timer sessions).
+ * 2. Fallback to `createdAt - duration` when `createdAt` falls on the same local `date`
+ *    and is not a midnight placeholder (00:00:00.000).
+ * Returns null for backdated or untimed manual entries.
+ */
+export function getLogStartDate(log: {
+  date: string;
+  minutes: number;
+  startedAt?: string;
+  createdAt?: string;
+}): Date | null {
+  if (log.startedAt) {
+    const start = new Date(log.startedAt);
+    if (!Number.isNaN(start.getTime())) {
+      return start;
+    }
+  }
+  if (log.createdAt) {
+    const end = new Date(log.createdAt);
+    if (!Number.isNaN(end.getTime())) {
+      const isMidnightPlaceholder =
+        end.getHours() === 0 &&
+        end.getMinutes() === 0 &&
+        end.getSeconds() === 0 &&
+        end.getMilliseconds() === 0;
+      if (!isMidnightPlaceholder && toDateKey(end) === log.date) {
+        return new Date(end.getTime() - Math.max(0, log.minutes) * 60_000);
+      }
+    }
+  }
+  return null;
+}

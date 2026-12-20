@@ -10,6 +10,7 @@ export interface ManualLogPreset {
   sourceItemId?: string;
   minutes?: number;
   date?: string;
+  startedAt?: string;
   fromTimer?: boolean;
 }
 
@@ -30,6 +31,7 @@ interface ManualLogModalProps {
     markTaskComplete?: boolean;
     moveTaskToLater?: boolean;
     unshelveDate?: string | null;
+    startedAt?: string;
     fromTimer?: boolean;
   }) => void;
   onStartTimerInstead: (input: {
@@ -185,6 +187,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
       markTaskComplete: canMarkDone && effectiveTaskAction === 'done',
       moveTaskToLater: isMovingToLater,
       unshelveDate: isMovingToLater ? (hasValidUnshelveDate ? unshelveDate : null) : undefined,
+      startedAt: preset?.fromTimer ? preset.startedAt : undefined,
       fromTimer: preset?.fromTimer,
     });
     onClose();

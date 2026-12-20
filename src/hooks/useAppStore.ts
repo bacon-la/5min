@@ -11,7 +11,7 @@ import {
   MoodScore,
   SubtaskItem,
 } from '../types';
-import { daysBetweenIsoAndNow, getTodayKey } from '../utils/dates';
+import { daysBetweenIsoAndNow, getLogStartDate, getTodayKey } from '../utils/dates';
 
 const STORAGE_KEY = 'fivemin_ba_data_v1';
 const TIMER_STORAGE_KEY = 'fivemin_ba_active_timer_v1';
@@ -182,6 +182,10 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           typeof item.note === 'string' && item.note.trim()
             ? item.note.trim().slice(0, 280)
             : undefined;
+        const startedAt =
+          typeof item.startedAt === 'string' && !Number.isNaN(Date.parse(item.startedAt))
+            ? item.startedAt
+            : undefined;
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId('log'),
           date,
@@ -192,6 +196,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           note,
           sourceItemId: typeof item.sourceItemId === 'string' ? item.sourceItemId : undefined,
           isCompletion: isCompletion ? true : undefined,
+          startedAt,
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
         };
       })
@@ -477,7 +482,19 @@ export function useAppStore() {
       s.hasAccomplishmentCheck =
         s.accomplishmentMinutes >= FIVE_MINUTE_THRESHOLD || hasCompletedAccomplishment;
       s.hasPleasureCheck = s.pleasureMinutes >= FIVE_MINUTE_THRESHOLD;
-      s.logs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      s.logs.sort((a, b) => {
+        const sa = getLogStartDate(a);
+        const sb = getLogStartDate(b);
+        if (sa && sb) {
+          const diff = sa.getTime() - sb.getTime();
+          if (diff !== 0) return diff;
+        } else if (sa && !sb) {
+          return -1;
+        } else if (!sa && sb) {
+          return 1;
+        }
+        return a.createdAt.localeCompare(b.createdAt);
+      });
     }
 
     return map;
@@ -1019,6 +1036,7 @@ export function useAppStore() {
       moveTaskToLater?: boolean;
       unshelveDate?: string | null;
       isCompletion?: boolean;
+      startedAt?: string;
     }) => {
       const cleanTitle =
         input.title.trim() || (input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure');
@@ -1037,6 +1055,10 @@ export function useAppStore() {
         /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate)
           ? input.unshelveDate
           : null;
+      const cleanStartedAt =
+        typeof input.startedAt === 'string' && !Number.isNaN(Date.parse(input.startedAt))
+          ? input.startedAt
+          : undefined;
       const nowIso = new Date().toISOString();
       const newLog: ActivityLog = {
         id: createId('log'),
@@ -1048,6 +1070,7 @@ export function useAppStore() {
         note: cleanNote,
         sourceItemId: input.sourceItemId,
         isCompletion: isCompletion ? true : undefined,
+        startedAt: cleanStartedAt,
         createdAt: nowIso,
       };
       setData((prev) => ({
@@ -1135,12 +1158,14 @@ export function useAppStore() {
   // Timer actions (supports both Timer-First "Just Start" and List-First pre-tagged starts)
   const startTimer = useCallback(
     (input: { category: Category; title?: string; difficulty?: Difficulty; sourceItemId?: string }) => {
+      const nowMs = Date.now();
       setActiveTimer({
         category: input.category,
         title: input.title?.trim() || undefined,
         difficulty: input.difficulty ?? (input.category === 'pleasure' ? 2 : 3),
         sourceItemId: input.sourceItemId,
-        segmentStartedAtMs: Date.now(),
+        startedAt: new Date(nowMs).toISOString(),
+        segmentStartedAtMs: nowMs,
         accumulatedSeconds: 0,
         isPaused: false,
         fiveMinAlerted: false,
