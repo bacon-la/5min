@@ -309,7 +309,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         {/* Right column on Desktop: Live Day Zoom-In Panel */}
         <aside
           aria-label="Selected day details"
-          className="hidden lg:block lg:col-span-5 rounded-2xl bg-[#192028] border border-white/[0.08] p-5 sticky top-20"
+          className="hidden lg:flex lg:flex-col lg:col-span-5 rounded-2xl bg-[#192028] border border-white/[0.08] p-5 sticky top-20 max-h-[calc(100dvh-6rem)] overflow-hidden"
         >
           <DayDetailContent
             dateKey={selectedDateKey}

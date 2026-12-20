@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
@@ -33,9 +33,9 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   const logs = summary?.logs ?? [];
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.08]">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      {/* Compact Pinned Header */}
+      <div className="shrink-0 flex items-start justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
         <div className="min-w-0">
           <h2 className="text-lg font-bold text-[#f2f4f7] leading-snug">
             {formatFullDate(dateKey)}
@@ -56,8 +56,8 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
         )}
       </div>
 
-      {/* Scrollable body */}
-      <div className="flex-1 overflow-y-auto py-4 space-y-6">
+      {/* Single Unified Scrollable Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-4 pb-8 space-y-6">
         {/* 5-Minute Rule Status Summary */}
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
@@ -203,7 +203,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
       </div>
 
       {/* Pinned action footer */}
-      <div className="pt-4 border-t border-white/[0.08] grid grid-cols-2 gap-2.5">
+      <div className="shrink-0 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0 border-t border-white/[0.08] grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => onQuickLogForDate(dateKey, 'accomplishment')}
@@ -231,11 +231,25 @@ interface DayDetailDrawerProps extends DayDetailContentProps {
 }
 
 export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose, ...rest }) => {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Day activity summary"
@@ -243,8 +257,8 @@ export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose,
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-h-[86dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-5 pt-2.5 pb-6 pb-safe flex flex-col">
-        <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-3 shrink-0" aria-hidden="true" />
+      <div className="w-full max-h-[90dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-5 pt-2.5 flex flex-col overflow-hidden">
+        <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-2.5 shrink-0" aria-hidden="true" />
         <DayDetailContent {...rest} onClose={onClose} />
       </div>
     </div>
