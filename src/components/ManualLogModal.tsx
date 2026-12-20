@@ -90,6 +90,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const sortedPleasureItems = useMemo(
     () =>
       pleasureItems
+        .filter((item) => !item.shelved)
         .map((item, idx) => ({ item, idx }))
         .sort((a, b) => {
           const oa = typeof a.item.order === 'number' ? a.item.order : Number.MAX_SAFE_INTEGER;
@@ -140,7 +141,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const parsedMinutes = Math.max(0, Math.round(Number(minutes) || 0));
   const effectiveTitle = selectedItem ? selectedItem.title : customTitle.trim();
   const canSubmit = effectiveTitle.length > 0 && parsedMinutes >= 1;
-  const showTaskActionSelector = Boolean(isAcc && selectedItem);
+  const showTaskActionSelector = Boolean(selectedItem);
   const canMarkDone = Boolean(isAcc && selectedItem && !selectedItem.repeatable);
   const effectiveTaskAction: 'keep' | 'later' | 'done' =
     taskAction === 'done' && !canMarkDone ? 'keep' : taskAction;
@@ -344,7 +345,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
             />
           </div>
 
-          {/* Three-Option Task Action Selector (Accomplishment linked to a task) */}
+          {/* Post-Session Action Selector (Accomplishment or Pleasure linked to an activity) */}
           {showTaskActionSelector && (
             <div className="space-y-2.5">
               <span className="block text-xs font-medium text-[#9aa6b5]">
@@ -353,7 +354,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
               <div
                 className={`grid ${canMarkDone ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08]`}
                 role="radiogroup"
-                aria-label="Task action after logging"
+                aria-label={isAcc ? 'Task action after logging' : 'Activity action after logging'}
               >
                 <button
                   type="button"
@@ -362,7 +363,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                   onClick={() => setTaskAction('keep')}
                   className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                     effectiveTaskAction === 'keep'
-                      ? 'bg-[#d68563] text-[#12161b]'
+                      ? isAcc
+                        ? 'bg-[#d68563] text-[#12161b]'
+                        : 'bg-[#85ab8e] text-[#12161b]'
                       : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
                   }`}
                 >
@@ -375,7 +378,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                   onClick={() => setTaskAction('later')}
                   className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
                     effectiveTaskAction === 'later'
-                      ? 'bg-[#d68563] text-[#12161b]'
+                      ? isAcc
+                        ? 'bg-[#d68563] text-[#12161b]'
+                        : 'bg-[#85ab8e] text-[#12161b]'
                       : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
                   }`}
                 >
@@ -408,7 +413,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                       className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1.5"
                     >
                       <Calendar className="w-3.5 h-3.5 text-[#8492a3]" aria-hidden="true" />
-                      <span>Reappear date (optional)</span>
+                      <span>Auto-return date (optional)</span>
                     </label>
                     <span className="text-xs text-[#c7d0db] tabular-nums">
                       {hasValidUnshelveDate
@@ -441,7 +446,9 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                           onClick={() => setUnshelveDate(chip.value)}
                           className={`min-h-[36px] px-1.5 rounded-lg border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
                             selected
-                              ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                              ? isAcc
+                                ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                                : 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]'
                               : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
                           }`}
                         >
@@ -453,8 +460,8 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
 
                   <p className="text-[11px] text-[#8492a3] leading-relaxed">
                     {hasValidUnshelveDate
-                      ? `Saves this session first, then hides the task in Later until ${formatReadableDate(unshelveDate)}.`
-                      : 'Saves this session first, then moves the task to Later until you restore it.'}
+                      ? `Saves this session first, then hides the ${isAcc ? 'task' : 'activity'} in Later until ${formatReadableDate(unshelveDate)}.`
+                      : `Saves this session first, then moves the ${isAcc ? 'task' : 'activity'} to Later until you restore it.`}
                   </p>
                 </div>
               )}

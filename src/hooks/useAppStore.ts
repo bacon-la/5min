@@ -68,10 +68,10 @@ function createInitialData(): AppData {
       },
     ],
     pleasureItems: [
-      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, repeatable: true, order: 0, createdAt: now },
-      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, repeatable: true, order: 1, createdAt: now },
-      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, repeatable: true, order: 2, createdAt: now },
-      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, repeatable: true, order: 3, createdAt: now },
+      { id: 'fun_starter_1', title: 'Make a warm cup of tea or coffee', difficulty: 1, repeatable: true, shelved: false, unshelveDate: null, order: 0, createdAt: now },
+      { id: 'fun_starter_2', title: 'Listen to a favorite album with eyes closed', difficulty: 1, repeatable: true, shelved: false, unshelveDate: null, order: 1, createdAt: now },
+      { id: 'fun_starter_3', title: 'Read a chapter of a good book', difficulty: 2, repeatable: true, shelved: false, unshelveDate: null, order: 2, createdAt: now },
+      { id: 'fun_starter_4', title: 'Stretch gently or sit in sunlight', difficulty: 1, repeatable: true, shelved: false, unshelveDate: null, order: 3, createdAt: now },
     ],
     logs: [],
     moods: {},
@@ -133,7 +133,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           typeof item.nextStep === 'string' && item.nextStep.trim()
             ? item.nextStep.trim().slice(0, 200)
             : undefined;
-        const allowLater = prefix === 'task';
+        const allowLater = prefix === 'task' || prefix === 'fun';
         const completed = !repeatable && item.completed === true;
         const shelved = allowLater && !completed && item.shelved === true;
         const rawUnshelveDate =
@@ -335,6 +335,60 @@ function applyAutoUnshelve(
   };
 }
 
+function applyAutoUnshelvePleasure(
+  pleasureItems: ListItem[],
+  todayKey: string
+): { pleasureItems: ListItem[]; changed: boolean } {
+  const dueItems: ListItem[] = [];
+  for (const item of pleasureItems) {
+    if (
+      item.shelved &&
+      typeof item.unshelveDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate) &&
+      item.unshelveDate <= todayKey
+    ) {
+      dueItems.push(item);
+    }
+  }
+  if (dueItems.length === 0) {
+    return { pleasureItems, changed: false };
+  }
+
+  const dueIds = new Set(dueItems.map((p) => p.id));
+  const existingActive = pleasureItems
+    .map((p, index) => ({ p, index }))
+    .filter(({ p }) => !p.shelved && !dueIds.has(p.id))
+    .sort((a, b) => {
+      const oa = typeof a.p.order === 'number' ? a.p.order : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b.p.order === 'number' ? b.p.order : Number.MAX_SAFE_INTEGER;
+      return oa !== ob ? oa - ob : a.index - b.index;
+    })
+    .map(({ p }) => p);
+
+  const promoted: ListItem[] = dueItems.map((p, idx) => ({
+    ...p,
+    shelved: false,
+    unshelveDate: null,
+    order: idx,
+  }));
+
+  const shiftedActive: ListItem[] = existingActive.map((p, idx) => ({
+    ...p,
+    order: promoted.length + idx,
+  }));
+
+  const handledIds = new Set([
+    ...promoted.map((p) => p.id),
+    ...shiftedActive.map((p) => p.id),
+  ]);
+  const remainingShelved = pleasureItems.filter((p) => !handledIds.has(p.id));
+
+  return {
+    pleasureItems: [...promoted, ...shiftedActive, ...remainingShelved],
+    changed: true,
+  };
+}
+
 function loadInitialData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -342,8 +396,16 @@ function loadInitialData(): AppData {
     const parsed = JSON.parse(raw);
     const cleaned = sanitizeImportedData(parsed);
     if (!cleaned) return createInitialData();
-    const unshelved = applyAutoUnshelve(cleaned.tasks, getTodayKey());
-    return unshelved.changed ? { ...cleaned, tasks: unshelved.tasks } : cleaned;
+    const todayKey = getTodayKey();
+    const unshelvedTasks = applyAutoUnshelve(cleaned.tasks, todayKey);
+    const unshelvedPleasure = applyAutoUnshelvePleasure(cleaned.pleasureItems, todayKey);
+    return unshelvedTasks.changed || unshelvedPleasure.changed
+      ? {
+          ...cleaned,
+          tasks: unshelvedTasks.tasks,
+          pleasureItems: unshelvedPleasure.pleasureItems,
+        }
+      : cleaned;
   } catch {
     return createInitialData();
   }
@@ -405,13 +467,19 @@ export function useAppStore() {
     }
   }, [activeTimer]);
 
-  // Auto-unshelve due tasks on load and whenever the app becomes visible or regains focus
+  // Auto-unshelve due tasks and pleasure items on load and whenever the app becomes visible or regains focus
   useEffect(() => {
     const checkAutoUnshelve = () => {
       const todayKey = getTodayKey();
       setData((prev) => {
-        const result = applyAutoUnshelve(prev.tasks, todayKey);
-        return result.changed ? { ...prev, tasks: result.tasks } : prev;
+        const taskResult = applyAutoUnshelve(prev.tasks, todayKey);
+        const pleasureResult = applyAutoUnshelvePleasure(prev.pleasureItems, todayKey);
+        if (!taskResult.changed && !pleasureResult.changed) return prev;
+        return {
+          ...prev,
+          tasks: taskResult.tasks,
+          pleasureItems: pleasureResult.pleasureItems,
+        };
       });
     };
 
@@ -604,7 +672,8 @@ export function useAppStore() {
 
       setData((prev) => {
         if (category === 'pleasure') {
-          const minOrder = prev.pleasureItems.reduce(
+          const activePleasure = prev.pleasureItems.filter((p) => !p.shelved);
+          const minOrder = activePleasure.reduce(
             (min, p) => (typeof p.order === 'number' ? Math.min(min, p.order) : min),
             0
           );
@@ -613,6 +682,8 @@ export function useAppStore() {
             title: trimmed,
             difficulty: input.difficulty,
             repeatable: true,
+            shelved: false,
+            unshelveDate: null,
             order: minOrder - 1,
             createdAt: new Date().toISOString(),
           };
@@ -737,11 +808,32 @@ export function useAppStore() {
                       }))
                       .filter((s) => s.text.length > 0)
                   : undefined;
+                const nextShelved =
+                  updates.shelved !== undefined ? updates.shelved : Boolean(p.shelved);
+                const rawDate =
+                  updates.unshelveDate !== undefined ? updates.unshelveDate : p.unshelveDate;
+                const nextUnshelveDate = nextShelved
+                  ? typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+                    ? rawDate
+                    : null
+                  : null;
+                const isRestoring = Boolean(p.shelved) && !nextShelved;
+                const minActiveOrder = isRestoring
+                  ? prev.pleasureItems
+                      .filter((item) => item.id !== id && !item.shelved)
+                      .reduce(
+                        (min, item) => (typeof item.order === 'number' ? Math.min(min, item.order) : min),
+                        0
+                      )
+                  : undefined;
                 return {
                   ...p,
                   title: nextTitle,
                   difficulty: updates.difficulty ?? p.difficulty,
                   subtasks: cleanSubtasks && cleanSubtasks.length > 0 ? cleanSubtasks : undefined,
+                  shelved: nextShelved,
+                  unshelveDate: nextUnshelveDate,
+                  order: isRestoring ? (minActiveOrder ?? 0) - 1 : p.order,
                   repeatable: true,
                 };
               })
@@ -825,6 +917,65 @@ export function useAppStore() {
     []
   );
 
+  const setPleasureShelved = useCallback(
+    (id: string, shelved: boolean, unshelveDate?: string | null) => {
+      const cleanUnshelveDate =
+        shelved && typeof unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate)
+          ? unshelveDate
+          : null;
+
+      setData((prev) => {
+        const target = prev.pleasureItems.find((p) => p.id === id);
+        if (!target) return prev;
+
+        // Restoring a shelved Pleasure activity places it at the top of the active Pleasure Menu
+        if (!shelved) {
+          const existingActive = prev.pleasureItems
+            .map((p, index) => ({ p, index }))
+            .filter(({ p }) => p.id !== id && !p.shelved)
+            .sort((a, b) => {
+              const oa = typeof a.p.order === 'number' ? a.p.order : Number.MAX_SAFE_INTEGER;
+              const ob = typeof b.p.order === 'number' ? b.p.order : Number.MAX_SAFE_INTEGER;
+              return oa !== ob ? oa - ob : a.index - b.index;
+            })
+            .map(({ p }) => p);
+
+          const restored: ListItem = {
+            ...target,
+            shelved: false,
+            unshelveDate: null,
+            order: 0,
+          };
+          const shiftedActive: ListItem[] = existingActive.map((p, idx) => ({
+            ...p,
+            order: idx + 1,
+          }));
+          const handledIds = new Set([restored.id, ...shiftedActive.map((p) => p.id)]);
+          const others = prev.pleasureItems.filter((p) => !handledIds.has(p.id));
+
+          return {
+            ...prev,
+            pleasureItems: [restored, ...shiftedActive, ...others],
+          };
+        }
+
+        return {
+          ...prev,
+          pleasureItems: prev.pleasureItems.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  shelved: true,
+                  unshelveDate: cleanUnshelveDate,
+                }
+              : p
+          ),
+        };
+      });
+    },
+    []
+  );
+
   const reorderFiniteTasks = useCallback((orderedIds: string[]) => {
     if (orderedIds.length === 0) return;
     setData((prev) => {
@@ -892,8 +1043,9 @@ export function useAppStore() {
 
   const movePleasureItem = useCallback((id: string, direction: 'up' | 'down' | 'top') => {
     setData((prev) => {
-      const sortedPleasure = prev.pleasureItems
+      const activePleasure = prev.pleasureItems
         .map((p, index) => ({ p, index }))
+        .filter(({ p }) => !p.shelved)
         .sort((a, b) => {
           const oa = typeof a.p.order === 'number' ? a.p.order : Number.MAX_SAFE_INTEGER;
           const ob = typeof b.p.order === 'number' ? b.p.order : Number.MAX_SAFE_INTEGER;
@@ -901,19 +1053,23 @@ export function useAppStore() {
         })
         .map(({ p }) => p);
 
-      const idx = sortedPleasure.findIndex((p) => p.id === id);
+      const idx = activePleasure.findIndex((p) => p.id === id);
       if (idx === -1) return prev;
       const targetIdx =
         direction === 'top' ? 0 : direction === 'up' ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= sortedPleasure.length || targetIdx === idx) return prev;
+      if (targetIdx < 0 || targetIdx >= activePleasure.length || targetIdx === idx) return prev;
 
-      const nextPleasure = [...sortedPleasure];
-      const [moved] = nextPleasure.splice(idx, 1);
-      nextPleasure.splice(targetIdx, 0, moved);
+      const nextActive = [...activePleasure];
+      const [moved] = nextActive.splice(idx, 1);
+      nextActive.splice(targetIdx, 0, moved);
+
+      const activeIds = new Set(nextActive.map((p) => p.id));
+      const reorderedActive = nextActive.map((p, i) => ({ ...p, order: i }));
+      const others = prev.pleasureItems.filter((p) => !activeIds.has(p.id));
 
       return {
         ...prev,
-        pleasureItems: nextPleasure.map((p, i) => ({ ...p, order: i })),
+        pleasureItems: [...reorderedActive, ...others],
       };
     });
   }, []);
@@ -1092,6 +1248,14 @@ export function useAppStore() {
                 )
               : prev.tasks
             : prev.tasks,
+        pleasureItems:
+          input.category === 'pleasure' && input.sourceItemId && input.moveTaskToLater
+            ? prev.pleasureItems.map((p) =>
+                p.id === input.sourceItemId
+                  ? { ...p, shelved: true, unshelveDate: cleanUnshelveDate }
+                  : p
+              )
+            : prev.pleasureItems,
         backup: {
           ...prev.backup,
           logsSinceExport: prev.backup.logsSinceExport + 1,
@@ -1257,10 +1421,13 @@ export function useAppStore() {
         }
 
         if (mode === 'replace') {
-          const unshelved = applyAutoUnshelve(cleaned.tasks, getTodayKey());
+          const todayKey = getTodayKey();
+          const unshelvedTasks = applyAutoUnshelve(cleaned.tasks, todayKey);
+          const unshelvedPleasure = applyAutoUnshelvePleasure(cleaned.pleasureItems, todayKey);
           setData({
             ...cleaned,
-            tasks: unshelved.tasks,
+            tasks: unshelvedTasks.tasks,
+            pleasureItems: unshelvedPleasure.pleasureItems,
             backup: {
               lastExportAt: cleaned.backup.lastExportAt ?? new Date().toISOString(),
               logsSinceExport: 0,
@@ -1274,12 +1441,13 @@ export function useAppStore() {
 
         // Merge mode: deduplicate by id
         setData((prev) => {
+          const todayKey = getTodayKey();
           const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
             const seen = new Set(existing.map((i) => i.id));
             return [...existing, ...incoming.filter((i) => !seen.has(i.id))];
           };
           const mergedTasks = mergeById(prev.tasks, cleaned.tasks);
-          const unshelved = applyAutoUnshelve(mergedTasks, getTodayKey());
+          const unshelvedTasks = applyAutoUnshelve(mergedTasks, todayKey);
           const existingPleasureIds = new Set(prev.pleasureItems.map((p) => p.id));
           const maxPleasureOrder = prev.pleasureItems.reduce(
             (max, p, idx) => Math.max(max, typeof p.order === 'number' ? p.order : idx),
@@ -1294,10 +1462,12 @@ export function useAppStore() {
               return oa !== ob ? oa - ob : a.idx - b.idx;
             })
             .map(({ item }, i) => ({ ...item, order: maxPleasureOrder + 1 + i }));
+          const mergedPleasure = [...prev.pleasureItems, ...incomingNewPleasure];
+          const unshelvedPleasure = applyAutoUnshelvePleasure(mergedPleasure, todayKey);
           return {
             ...prev,
-            tasks: unshelved.tasks,
-            pleasureItems: [...prev.pleasureItems, ...incomingNewPleasure],
+            tasks: unshelvedTasks.tasks,
+            pleasureItems: unshelvedPleasure.pleasureItems,
             logs: mergeById(prev.logs, cleaned.logs),
             moods: { ...prev.moods, ...cleaned.moods },
             energy: { ...prev.energy, ...cleaned.energy },
@@ -1330,6 +1500,7 @@ export function useAppStore() {
     updateListItem,
     setTaskCompleted,
     setTaskShelved,
+    setPleasureShelved,
     reorderFiniteTasks,
     moveFiniteTask,
     movePleasureItem,

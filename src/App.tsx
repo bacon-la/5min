@@ -35,6 +35,7 @@ export default function App() {
     updateListItem,
     setTaskCompleted,
     setTaskShelved,
+    setPleasureShelved,
     moveFiniteTask,
     movePleasureItem,
     toggleSubtask,
@@ -332,6 +333,7 @@ export default function App() {
             onUpdateItem={updateListItem}
             onSetTaskCompleted={setTaskCompleted}
             onSetTaskShelved={setTaskShelved}
+            onSetPleasureShelved={setPleasureShelved}
             onMoveFiniteTask={moveFiniteTask}
             onMovePleasureItem={movePleasureItem}
             onToggleSubtask={toggleSubtask}

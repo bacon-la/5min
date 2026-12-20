@@ -19,9 +19,9 @@ export interface ListItem {
   nextStep?: string;
   /** Lightweight optional sub-items for finite Accomplishment tasks */
   subtasks?: SubtaskItem[];
-  /** True when an Accomplishment task (finite or repeatable) is muted into the collapsible "Later" drawer */
+  /** True when an Accomplishment task or Pleasure activity is muted into the collapsible "Later" drawer */
   shelved?: boolean;
-  /** Optional local YYYY-MM-DD date when a shelved task automatically returns to Active (null = indefinite) */
+  /** Optional local YYYY-MM-DD date when a shelved item automatically returns to Active (null = indefinite) */
   unshelveDate?: string | null;
   /** Custom manual sort order for active finite Accomplishment tasks and Pleasure items */
   order?: number;

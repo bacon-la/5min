@@ -40,11 +40,11 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   const logs = summary?.logs ?? [];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-full box-border overflow-hidden">
       {/* Compact Pinned Header */}
-      <div className="shrink-0 flex items-start justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
-        <div className="min-w-0">
-          <h2 className="text-lg font-bold text-[#f2f4f7] leading-snug">
+      <div className="shrink-0 flex items-start justify-between gap-2 pb-3.5 border-b border-white/[0.08] w-full max-w-full min-w-0">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold text-[#f2f4f7] leading-snug break-words">
             {formatFullDate(dateKey)}
           </h2>
           <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
@@ -56,7 +56,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close day details"
-            className="min-h-[44px] min-w-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+            className="min-h-[44px] min-w-[44px] -mt-1 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -64,15 +64,15 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
       </div>
 
       {/* Single Unified Scrollable Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-4 pb-8 space-y-6">
+      <div className="flex-1 min-h-0 w-full max-w-full box-border overflow-y-auto overflow-x-hidden overscroll-contain pt-4 pb-8 space-y-6">
         {/* 5-Minute Rule Status Summary */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#d68563]">Accomplishment</span>
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-full">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-3 sm:p-3.5">
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <span className="text-xs font-medium text-[#d68563] truncate">Accomplishment</span>
               <span
                 aria-label={accEarned ? 'Accomplishment checkmark earned' : 'Accomplishment checkmark not earned yet'}
-                className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
                   accEarned
                     ? 'bg-[#d68563] text-[#12161b]'
                     : 'border border-[#d68563]/45 text-[#d68563]/40'
@@ -84,7 +84,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
               {accMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
             </p>
-            <p className="mt-1 text-xs text-[#9aa6b5]">
+            <p className="mt-1 text-xs text-[#9aa6b5] break-words">
               {accEarned
                 ? accMins >= FIVE_MINUTE_THRESHOLD
                   ? '5-min checkmark earned'
@@ -93,12 +93,12 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             </p>
           </div>
 
-          <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#85ab8e]">Pleasure</span>
+          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-3 sm:p-3.5">
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <span className="text-xs font-medium text-[#85ab8e] truncate">Pleasure</span>
               <span
                 aria-label={pleEarned ? 'Pleasure checkmark earned' : 'Pleasure checkmark not earned yet'}
-                className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
                   pleEarned
                     ? 'bg-[#85ab8e] text-[#12161b]'
                     : 'border border-[#85ab8e]/45 text-[#85ab8e]/40'
@@ -110,7 +110,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
               {pleMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
             </p>
-            <p className="mt-1 text-xs text-[#9aa6b5]">
+            <p className="mt-1 text-xs text-[#9aa6b5] break-words">
               {pleEarned
                 ? '5-min checkmark earned'
                 : `${Math.max(1, FIVE_MINUTE_THRESHOLD - pleMins)} min to checkmark`}
@@ -130,10 +130,10 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
         />
 
         {/* Activity Log List */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#f2f4f7]">Logged Activities</h3>
-            <span className="text-xs text-[#8492a3] tabular-nums">{logs.length} total</span>
+        <div className="w-full max-w-full min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-3 min-w-0">
+            <h3 className="text-sm font-bold text-[#f2f4f7] truncate">Logged Activities</h3>
+            <span className="text-xs text-[#8492a3] tabular-nums shrink-0">{logs.length} total</span>
           </div>
 
           {logs.length === 0 ? (
@@ -144,7 +144,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-white/[0.07] border-t border-b border-white/[0.07]">
+            <ul className="w-full max-w-full divide-y divide-white/[0.07] border-t border-b border-white/[0.07]">
               {logs.map((log) => {
                 const isAcc = log.category === 'accomplishment';
                 const startDate = getLogStartDate(log);
@@ -171,7 +171,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                     : undefined;
 
                 return (
-                  <li key={log.id} className="py-3 flex items-start gap-2.5">
+                  <li key={log.id} className="py-3 flex items-start gap-2.5 w-full max-w-full min-w-0">
                     <span
                       aria-hidden="true"
                       className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
@@ -184,9 +184,24 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      {/* Top Row: Prominent Start Time & Duration + Color-Coded Diff/Effort */}
-                      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
-                        <span className="font-mono text-sm font-semibold text-[#f2f4f7] tabular-nums leading-snug">
+                      {/* Top Line: Activity/Task Name & Right-Side Action */}
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <p className="pt-0.5 text-sm font-medium text-[#f2f4f7] leading-snug min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                          {log.title}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteLog(log.id)}
+                          aria-label={`Delete ${log.title}`}
+                          className="min-h-[40px] min-w-[40px] -my-2 flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Bottom Line: Start Time · Duration + Color-Coded Diff/Effort */}
+                      <div className="mt-1 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
+                        <span className="font-mono text-xs font-normal text-[#c7d0db] tabular-nums leading-snug">
                           {timeAndDuration}
                         </span>
                         {rating !== undefined && (
@@ -200,25 +215,13 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         )}
                       </div>
 
-                      {/* Second Row: Activity Title & Optional Note */}
-                      <p className="mt-0.5 text-sm font-medium text-[#d9e0e8] leading-snug break-words">
-                        {log.title}
-                      </p>
+                      {/* Optional Session Note */}
                       {log.note && (
-                        <p className="mt-0.5 text-xs text-[#8492a3] leading-relaxed break-words">
+                        <p className="mt-1 text-xs text-[#8492a3] leading-relaxed break-words [overflow-wrap:anywhere]">
                           {log.note}
                         </p>
                       )}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onDeleteLog(log.id)}
-                      aria-label={`Delete ${log.title}`}
-                      className="min-h-[40px] min-w-[40px] -mt-1.5 -mr-1.5 flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </li>
                 );
               })}
@@ -228,22 +231,22 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
       </div>
 
       {/* Pinned action footer */}
-      <div className="shrink-0 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0 border-t border-white/[0.08] grid grid-cols-2 gap-2.5">
+      <div className="shrink-0 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0 border-t border-white/[0.08] grid grid-cols-2 gap-2.5 w-full max-w-full">
         <button
           type="button"
           onClick={() => onQuickLogForDate(dateKey, 'accomplishment')}
-          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#d68563]/16 border border-[#d68563]/35 px-3 py-2.5 text-sm font-semibold text-[#e6a082] hover:bg-[#d68563]/24 active:scale-[0.98] transition whitespace-nowrap"
+          className="min-h-[48px] min-w-0 w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#d68563]/16 border border-[#d68563]/35 px-2.5 sm:px-3 py-2.5 text-sm font-semibold text-[#e6a082] hover:bg-[#d68563]/24 active:scale-[0.98] transition whitespace-nowrap"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Log Task</span>
+          <span className="truncate">Log Task</span>
         </button>
         <button
           type="button"
           onClick={() => onQuickLogForDate(dateKey, 'pleasure')}
-          className="min-h-[48px] flex items-center justify-center gap-1.5 rounded-xl bg-[#85ab8e]/16 border border-[#85ab8e]/35 px-3 py-2.5 text-sm font-semibold text-[#a5c7ad] hover:bg-[#85ab8e]/24 active:scale-[0.98] transition whitespace-nowrap"
+          className="min-h-[48px] min-w-0 w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#85ab8e]/16 border border-[#85ab8e]/35 px-2.5 sm:px-3 py-2.5 text-sm font-semibold text-[#a5c7ad] hover:bg-[#85ab8e]/24 active:scale-[0.98] transition whitespace-nowrap"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Log Pleasure</span>
+          <span className="truncate">Log Pleasure</span>
         </button>
       </div>
     </div>
@@ -274,7 +277,7 @@ export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose,
 
   return (
     <div
-      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm overscroll-contain"
+      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm overscroll-contain overflow-x-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Day activity summary"
@@ -282,7 +285,7 @@ export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose,
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-h-[90dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-5 pt-2.5 flex flex-col overflow-hidden">
+      <div className="w-full max-w-full box-border max-h-[90dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-4 sm:px-5 pt-2.5 flex flex-col overflow-hidden">
         <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-2.5 shrink-0" aria-hidden="true" />
         <DayDetailContent {...rest} onClose={onClose} />
       </div>
