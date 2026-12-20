@@ -153,9 +153,6 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                   log.minutes === 0 && log.isCompletion
                     ? 'Done'
                     : formatCompactDuration(log.minutes);
-                const timeAndDuration = startTimeLabel
-                  ? `${startTimeLabel} · ${durationLabel}`
-                  : durationLabel;
 
                 const rawRating =
                   typeof log.difficulty === 'number' &&
@@ -199,19 +196,38 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         </button>
                       </div>
 
-                      {/* Bottom Line: Start Time · Duration + Color-Coded Diff/Effort */}
-                      <div className="mt-1 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
-                        <span className="font-mono text-xs font-normal text-[#c7d0db] tabular-nums leading-snug">
-                          {timeAndDuration}
+                      {/* Bottom Line: Color-Coded Start Time · Duration + Diff/Effort */}
+                      <div className="mt-1 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+                        <span
+                          className={`font-mono text-xs font-normal tabular-nums leading-snug ${
+                            isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
+                          }`}
+                        >
+                          {startTimeLabel ? (
+                            <>
+                              {startTimeLabel}
+                              <span aria-hidden="true" className="mx-1 text-[#6e7b8b]">
+                                ·
+                              </span>
+                              {durationLabel}
+                            </>
+                          ) : (
+                            durationLabel
+                          )}
                         </span>
                         {rating !== undefined && (
-                          <span
-                            className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
-                              isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
-                            }`}
-                          >
-                            {isAcc ? 'Diff' : 'Effort'} {rating}/5
-                          </span>
+                          <>
+                            <span aria-hidden="true" className="text-xs text-[#6e7b8b]">
+                              ·
+                            </span>
+                            <span
+                              className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                                isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
+                              }`}
+                            >
+                              {isAcc ? 'Diff' : 'Effort'} {rating}/5
+                            </span>
+                          </>
                         )}
                       </div>
 
