@@ -14,6 +14,8 @@ import { useAppStore } from './hooks/useAppStore';
 import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
 import { formatReadableDate, formatShortWeekLabel, getTodayKey } from './utils/dates';
 
+const ACTIVE_LIST_TAB_KEY = 'fivemin_active_list_tab';
+
 const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Calendar', icon: CalendarDays },
   { id: 'lists', label: 'Lists', icon: ListChecks },
@@ -55,10 +57,26 @@ export default function App() {
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [activeListTab, setActiveListTab] = useState<Category>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_LIST_TAB_KEY);
+      return saved === 'pleasure' ? 'pleasure' : 'accomplishment';
+    } catch {
+      return 'accomplishment';
+    }
+  });
   const [manualLogOpen, setManualLogOpen] = useState(false);
   const [manualLogPreset, setManualLogPreset] = useState<ManualLogPreset | null>(null);
   const [completingTask, setCompletingTask] = useState<ListItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_LIST_TAB_KEY, activeListTab);
+    } catch {
+      // Ignore storage failures
+    }
+  }, [activeListTab]);
 
   const activeTimerLinkedItem = activeTimer?.sourceItemId
     ? (activeTimer.category === 'accomplishment' ? data.tasks : data.pleasureItems).find(
@@ -290,6 +308,8 @@ export default function App() {
 
         {activeTab === 'lists' && (
           <ListsView
+            activeListTab={activeListTab}
+            onChangeActiveListTab={setActiveListTab}
             tasks={data.tasks}
             pleasureItems={data.pleasureItems}
             itemLoggedMinutes={itemLoggedMinutes}

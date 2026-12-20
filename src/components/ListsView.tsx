@@ -28,6 +28,8 @@ import {
 } from '../utils/dates';
 
 interface ListsViewProps {
+  activeListTab: Category;
+  onChangeActiveListTab: (tab: Category) => void;
   tasks: ListItem[];
   pleasureItems: ListItem[];
   itemLoggedMinutes: Record<string, number>;
@@ -155,6 +157,24 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   const [showLater, setShowLater] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
+  // Track taskId:subtaskId keys checked off during this Lists view visit (clears on unmount)
+  const [sessionCompletedSubtasks, setSessionCompletedSubtasks] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  const handleToggleSubtaskInList = (taskId: string, sub: SubtaskItem) => {
+    const key = `${taskId}:${sub.id}`;
+    setSessionCompletedSubtasks((prev) => {
+      const next = new Set(prev);
+      if (!sub.completed) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+    onToggleSubtask(taskId, sub.id);
+  };
 
   const { repeatableItems, finiteActiveItems, shelvedItems, completedItems } = useMemo(() => {
     if (!isAcc) {
@@ -639,9 +659,11 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       );
     }
 
-    const incompleteSubtasks = subtasks.filter((s) => !s.completed);
+    const visibleSubtasks = subtasks.filter(
+      (s) => !s.completed || sessionCompletedSubtasks.has(`${item.id}:${s.id}`)
+    );
     const showSubtaskArea =
-      incompleteSubtasks.length > 0 || (isFiniteTask && quickSubtaskTaskId === item.id);
+      visibleSubtasks.length > 0 || (isFiniteTask && quickSubtaskTaskId === item.id);
 
     return (
       <li
@@ -799,25 +821,42 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           )}
         </div>
 
-        {/* Lightweight Sub-Items (only incomplete items shown; hidden completely when none remain) */}
+        {/* Lightweight Sub-Items (incomplete + checked off during this visit; hidden when none remain) */}
         {showSubtaskArea && (
           <div className={`mt-1.5 ${isFiniteTask ? 'pl-[42px]' : 'pl-1'} pr-1 space-y-1`}>
-            {incompleteSubtasks.length > 0 && (
+            {visibleSubtasks.length > 0 && (
               <ul className="space-y-0.5">
-                {incompleteSubtasks.map((sub) => (
+                {visibleSubtasks.map((sub) => (
                   <li key={sub.id}>
                     <button
                       type="button"
-                      onClick={() => onToggleSubtask(item.id, sub.id)}
+                      onClick={() => handleToggleSubtaskInList(item.id, sub)}
                       role="checkbox"
-                      aria-checked={false}
+                      aria-checked={sub.completed}
                       className="group w-full flex items-start gap-2 py-0.5 text-left rounded hover:bg-white/[0.03] transition"
                     >
                       <span
                         aria-hidden="true"
-                        className="mt-[1px] h-3.5 w-3.5 shrink-0 rounded-[4px] border border-white/30 bg-transparent group-hover:border-white/55 flex items-center justify-center transition"
-                      />
-                      <span className="text-xs leading-tight break-words text-[#c7d0db] group-hover:text-[#f2f4f7] transition">
+                        style={
+                          sub.completed
+                            ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
+                            : undefined
+                        }
+                        className={`mt-[1px] h-3.5 w-3.5 shrink-0 rounded-[4px] border flex items-center justify-center transition ${
+                          sub.completed
+                            ? ''
+                            : 'border-white/30 bg-transparent group-hover:border-white/55'
+                        }`}
+                      >
+                        {sub.completed && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
+                      </span>
+                      <span
+                        className={`text-xs leading-tight break-words transition ${
+                          sub.completed
+                            ? 'line-through text-[#6e7b8b]'
+                            : 'text-[#c7d0db] group-hover:text-[#f2f4f7]'
+                        }`}
+                      >
                         {sub.text}
                       </span>
                     </button>
@@ -1294,6 +1333,8 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
 };
 
 export const ListsView: React.FC<ListsViewProps> = ({
+  activeListTab,
+  onChangeActiveListTab,
   tasks,
   pleasureItems,
   itemLoggedMinutes,
@@ -1311,8 +1352,6 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onStartTimer,
   onOpenManualLog,
 }) => {
-  const [mobileListTab, setMobileListTab] = useState<Category>('accomplishment');
-
   const activeTaskCount = useMemo(
     () => tasks.filter((t) => !t.completed && !t.shelved).length,
     [tasks]
@@ -1330,10 +1369,10 @@ export const ListsView: React.FC<ListsViewProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={mobileListTab === 'accomplishment'}
-            onClick={() => setMobileListTab('accomplishment')}
+            aria-selected={activeListTab === 'accomplishment'}
+            onClick={() => onChangeActiveListTab('accomplishment')}
             className={`min-h-[40px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
-              mobileListTab === 'accomplishment'
+              activeListTab === 'accomplishment'
                 ? 'bg-[#d68563] text-[#12161b]'
                 : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
             }`}
@@ -1343,10 +1382,10 @@ export const ListsView: React.FC<ListsViewProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={mobileListTab === 'pleasure'}
-            onClick={() => setMobileListTab('pleasure')}
+            aria-selected={activeListTab === 'pleasure'}
+            onClick={() => onChangeActiveListTab('pleasure')}
             className={`min-h-[40px] rounded-lg px-3 text-sm font-semibold transition whitespace-nowrap ${
-              mobileListTab === 'pleasure'
+              activeListTab === 'pleasure'
                 ? 'bg-[#85ab8e] text-[#12161b]'
                 : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
             }`}
@@ -1365,7 +1404,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
 
       {/* Desktop 2-column grid / Mobile active panel */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <div className={mobileListTab === 'accomplishment' ? 'block' : 'hidden lg:block'}>
+        <div className={activeListTab === 'accomplishment' ? 'block' : 'hidden lg:block'}>
           <CategoryColumn
             category="accomplishment"
             items={tasks}
@@ -1386,7 +1425,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
           />
         </div>
 
-        <div className={mobileListTab === 'pleasure' ? 'block' : 'hidden lg:block'}>
+        <div className={activeListTab === 'pleasure' ? 'block' : 'hidden lg:block'}>
           <CategoryColumn
             category="pleasure"
             items={pleasureItems}
