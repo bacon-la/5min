@@ -196,17 +196,24 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         </button>
                       </div>
 
-                      {/* Bottom Line: Color-Coded Start Time · Duration + Diff/Effort */}
-                      <div className="mt-1 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+                      {/* Line 2 (Optional): Session Note */}
+                      {log.note && (
+                        <p className="mt-0.5 text-xs text-[#8492a3] leading-relaxed break-words [overflow-wrap:anywhere]">
+                          {log.note}
+                        </p>
+                      )}
+
+                      {/* Line 3 (Bottom): Bold Color-Coded Start Time · Duration + Diff/Effort */}
+                      <div className="mt-1 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
                         <span
-                          className={`font-mono text-xs font-normal tabular-nums leading-snug ${
+                          className={`font-mono text-xs font-bold tabular-nums leading-snug ${
                             isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
                           }`}
                         >
                           {startTimeLabel ? (
                             <>
                               {startTimeLabel}
-                              <span aria-hidden="true" className="mx-1 text-[#6e7b8b]">
+                              <span aria-hidden="true" className="mx-1 font-normal text-[#6e7b8b]">
                                 ·
                               </span>
                               {durationLabel}
@@ -221,7 +228,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                               ·
                             </span>
                             <span
-                              className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                              className={`text-xs font-medium tabular-nums whitespace-nowrap ${
                                 isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
                               }`}
                             >
@@ -230,13 +237,6 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                           </>
                         )}
                       </div>
-
-                      {/* Optional Session Note */}
-                      {log.note && (
-                        <p className="mt-1 text-xs text-[#8492a3] leading-relaxed break-words [overflow-wrap:anywhere]">
-                          {log.note}
-                        </p>
-                      )}
                     </div>
                   </li>
                 );
