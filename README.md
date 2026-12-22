@@ -1,1 +1,1 @@
-check it out, forcing update.
+check it out, forcing updates
