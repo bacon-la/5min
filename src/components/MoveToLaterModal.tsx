@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, Calendar, X } from 'lucide-react';
+import { Archive, X } from 'lucide-react';
 import { ListItem } from '../types';
-import { addDays, formatReadableDate, getTodayKey } from '../utils/dates';
+import { formatReadableDate, getTodayKey } from '../utils/dates';
+import { ReturnDatePicker } from './ReturnDatePicker';
 
 interface MoveToLaterModalProps {
   open: boolean;
@@ -9,14 +10,6 @@ interface MoveToLaterModalProps {
   onClose: () => void;
   onConfirm: (taskId: string, laterUntil: string | null) => void;
 }
-
-const QUICK_OFFSETS: { label: string; days: number }[] = [
-  { label: 'Tomorrow', days: 1 },
-  { label: '3 days', days: 3 },
-  { label: '1 week', days: 7 },
-  { label: '2 weeks', days: 14 },
-  { label: '1 month', days: 30 },
-];
 
 export const MoveToLaterModal: React.FC<MoveToLaterModalProps> = ({
   open,
@@ -95,67 +88,17 @@ export const MoveToLaterModal: React.FC<MoveToLaterModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 min-w-0">
-          {/* Quick-select return date chips */}
           <div className="space-y-2 min-w-0">
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <label
-                htmlFor="quick-defer-date"
-                className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1.5 shrink-0"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[#8492a3] shrink-0" aria-hidden="true" />
-                <span>Return on</span>
-              </label>
-              <span
-                className={`text-xs tabular-nums truncate ${
-                  hasValidDate ? 'text-[#e6a082] font-medium' : 'text-[#8492a3]'
-                }`}
-              >
-                {hasValidDate ? `Returns ${formatReadableDate(selectedDate)}` : 'No date'}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setSelectedDate('')}
-                className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
-                  !hasValidDate
-                    ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                    : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                }`}
-              >
-                No date
-              </button>
-              {QUICK_OFFSETS.map((chip) => {
-                const targetDate = addDays(todayKey, chip.days);
-                const selected = hasValidDate && selectedDate === targetDate;
-                return (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => setSelectedDate(targetDate)}
-                    className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
-                      selected
-                        ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                        : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Native local date input synced to chips */}
-            <input
-              id="quick-defer-date"
-              type="date"
+            <ReturnDatePicker
+              baseDate={todayKey}
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full min-h-[42px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+              onChange={setSelectedDate}
+              accent="accomplishment"
+              inputId="quick-defer-date"
+              noTopMargin
             />
 
-            <p className="text-[11px] text-[#8492a3] leading-snug">
+            <p className="text-[11px] text-[#8492a3] leading-snug px-0.5">
               {hasValidDate
                 ? `Automatically returns to Finite Tasks on ${formatReadableDate(selectedDate)}. No time logged.`
                 : 'Moves to Later without logging time or affecting stats.'}

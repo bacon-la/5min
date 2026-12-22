@@ -14,14 +14,16 @@ interface ReturnDatePickerProps {
   inputId: string;
   /** Optional subtle surface variant for nested cards */
   compact?: boolean;
+  /** Omit default top margin when used as primary block in standalone modal */
+  noTopMargin?: boolean;
 }
 
-const QUICK_OFFSETS: { label: string; days: number }[] = [
-  { label: 'Tomorrow', days: 1 },
-  { label: '3 days', days: 3 },
-  { label: '1 week', days: 7 },
-  { label: '2 weeks', days: 14 },
-  { label: '1 month', days: 30 },
+const QUICK_OFFSETS: { label: string; fullLabel: string; days: number }[] = [
+  { label: '1d', fullLabel: 'Tomorrow', days: 1 },
+  { label: '3d', fullLabel: '3 days', days: 3 },
+  { label: '1w', fullLabel: '1 week', days: 7 },
+  { label: '2w', fullLabel: '2 weeks', days: 14 },
+  { label: '1mo', fullLabel: '1 month', days: 30 },
 ];
 
 export const ReturnDatePicker: React.FC<ReturnDatePickerProps> = ({
@@ -31,6 +33,7 @@ export const ReturnDatePicker: React.FC<ReturnDatePickerProps> = ({
   accent = 'accomplishment',
   inputId,
   compact = false,
+  noTopMargin = false,
 }) => {
   const anchorDate =
     baseDate && /^\d{4}-\d{2}-\d{2}$/.test(baseDate) ? baseDate : getTodayKey();
@@ -38,12 +41,12 @@ export const ReturnDatePicker: React.FC<ReturnDatePickerProps> = ({
   const isAcc = accent === 'accomplishment';
 
   const activeChipClasses = isAcc
-    ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-    : 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]';
+    ? 'bg-[#d68563] border-[#d68563] text-[#12161b] font-semibold'
+    : 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b] font-semibold';
 
   return (
     <div
-      className={`mt-2 rounded-xl border border-white/[0.08] min-w-0 ${
+      className={`${noTopMargin ? '' : 'mt-2'} rounded-xl border border-white/[0.08] min-w-0 overflow-x-hidden ${
         compact ? 'bg-[#192028] p-2.5 space-y-2' : 'bg-[#12161b] p-3 space-y-2.5'
       }`}
     >
@@ -68,8 +71,8 @@ export const ReturnDatePicker: React.FC<ReturnDatePickerProps> = ({
         </span>
       </div>
 
-      {/* Quick-select offset chips relative to anchorDate */}
-      <div className="flex flex-wrap gap-1.5 min-w-0">
+      {/* Single-row 5-column quick-select offset chips relative to anchorDate */}
+      <div className="grid grid-cols-5 gap-1.5 w-full min-w-0">
         {QUICK_OFFSETS.map((chip) => {
           const targetDate = addDays(anchorDate, chip.days);
           const selected = hasValidDate && value === targetDate;
@@ -77,8 +80,10 @@ export const ReturnDatePicker: React.FC<ReturnDatePickerProps> = ({
             <button
               key={chip.label}
               type="button"
+              aria-label={chip.fullLabel}
+              title={chip.fullLabel}
               onClick={() => onChange(targetDate)}
-              className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold transition active:scale-[0.98] whitespace-nowrap ${
+              className={`whitespace-nowrap tabular-nums text-xs font-medium px-1 py-2 min-w-0 flex items-center justify-center rounded-lg border transition active:scale-[0.98] ${
                 selected
                   ? activeChipClasses
                   : compact
