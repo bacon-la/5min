@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Pencil, Pill, X } from 'lucide-react';
 import { ENERGY_LABELS, EnergyScore, MOOD_LABELS, MoodScore } from '../types';
+import { SleepSlider } from './SleepSlider';
 
 interface DailyCheckInProps {
   dateKey: string;
@@ -18,7 +19,6 @@ interface DailyCheckInProps {
 }
 
 const SCORES: (1 | 2 | 3 | 4 | 5)[] = [1, 2, 3, 4, 5];
-const SLEEP_TICKS = [6, 7, 8, 9, 10] as const;
 
 function formatSleepHours(hours: number): string {
   return `${Number(hours.toFixed(2))}h`;
@@ -41,18 +41,22 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
   const noteValue = dailyNote ?? '';
   const isVraylarTaken = vraylarTaken === true;
   const isSleepLogged = typeof sleepHours === 'number' && Number.isFinite(sleepHours);
-  const clampedSliderValue = isSleepLogged ? Math.max(6, Math.min(10, sleepHours)) : 8;
   const isSleepOutOfRange = isSleepLogged && (sleepHours < 6 || sleepHours > 10);
 
   const [isEditingSleep, setIsEditingSleep] = useState(false);
   const [customSleepDraft, setCustomSleepDraft] = useState('');
   const [customSleepError, setCustomSleepError] = useState<string | null>(null);
+  const [sleepDragDraft, setSleepDragDraft] = useState<number | null>(null);
 
   useEffect(() => {
     setIsEditingSleep(false);
     setCustomSleepDraft('');
     setCustomSleepError(null);
+    setSleepDragDraft(null);
   }, [dateKey]);
+
+  const headerSleepValue = sleepDragDraft !== null ? sleepDragDraft : isSleepLogged ? sleepHours : null;
+  const showHeaderSleepValue = headerSleepValue !== null;
 
   const openCustomSleepEditor = () => {
     setCustomSleepDraft(isSleepLogged ? String(Number(sleepHours.toFixed(2))) : '');
@@ -182,9 +186,12 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
       {/* Sleep directly beneath Energy */}
       <div className="w-full max-w-full min-w-0">
         <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-          <label htmlFor={`daily-sleep-${dateKey}`} className="text-sm font-medium text-[#f2f4f7] truncate">
+          <span
+            id={`daily-sleep-label-${dateKey}`}
+            className="text-sm font-medium text-[#f2f4f7] truncate"
+          >
             Sleep
-          </label>
+          </span>
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -195,14 +202,14 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
                   : 'Sleep not logged. Tap to enter custom sleep hours'
               }
               className={`min-h-[28px] px-2 rounded-lg border text-xs inline-flex items-center gap-1 tabular-nums transition active:scale-[0.98] ${
-                isSleepLogged
+                showHeaderSleepValue
                   ? 'bg-[#6aa6a8]/16 border-[#6aa6a8]/45 text-[#9fd2d4] font-medium hover:bg-[#6aa6a8]/24'
                   : 'bg-[#12161b] border-white/[0.1] text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-[#212a34]'
               }`}
             >
-              {isSleepLogged ? (
+              {showHeaderSleepValue ? (
                 <>
-                  <span>{formatSleepHours(sleepHours)}</span>
+                  <span>{formatSleepHours(headerSleepValue)}</span>
                   <Pencil className="w-3 h-3 opacity-80 shrink-0" aria-hidden="true" />
                 </>
               ) : (
@@ -225,6 +232,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
                   onChangeSleepHours(null);
                   setIsEditingSleep(false);
                   setCustomSleepError(null);
+                  setSleepDragDraft(null);
                 }}
                 aria-label="Clear sleep hours"
                 title="Clear sleep"
@@ -292,96 +300,17 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
             </form>
           ) : (
             <div className="w-full max-w-full min-w-0">
-              <div className="relative flex items-center h-9 w-full">
-                {/* Subtle center marker at 8h */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[2px] h-3 rounded-full bg-white/20"
-                />
-                <input
-                  id={`daily-sleep-${dateKey}`}
-                  type="range"
-                  min={6}
-                  max={10}
-                  step={0.5}
-                  value={clampedSliderValue}
-                  onChange={(e) => {
-                    const nextVal = Number(e.target.value);
-                    if (Number.isFinite(nextVal)) {
-                      onChangeSleepHours(nextVal);
-                    }
-                  }}
-                  onPointerUp={(e) => {
-                    if (!isSleepLogged) {
-                      const nextVal = Number(e.currentTarget.value);
-                      if (Number.isFinite(nextVal)) {
-                        onChangeSleepHours(nextVal);
-                      }
-                    }
-                  }}
-                  onClick={(e) => {
-                    if (!isSleepLogged) {
-                      const nextVal = Number(e.currentTarget.value);
-                      if (Number.isFinite(nextVal)) {
-                        onChangeSleepHours(nextVal);
-                      }
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (!isSleepLogged && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      onChangeSleepHours(8);
-                    }
-                  }}
-                  aria-label="Sleep hours"
-                  aria-valuetext={isSleepLogged ? formatSleepHours(sleepHours) : 'Not logged, centered at 8 hours'}
-                  className={`sleep-range w-full h-9 touch-pan-y relative z-10 ${
-                    isSleepLogged ? '' : 'sleep-range--unlogged'
-                  }`}
-                />
-              </div>
+              <SleepSlider
+                id={`daily-sleep-${dateKey}`}
+                labelledBy={`daily-sleep-label-${dateKey}`}
+                value={isSleepLogged ? sleepHours : null}
+                onCommit={(hours) => onChangeSleepHours(hours)}
+                onDraftChange={setSleepDragDraft}
+              />
 
-              {/* Clickable tick labels: 6h, 7h, 8h (center), 9h, 10h */}
-              <div className="relative h-6 w-full mt-0.5">
-                {SLEEP_TICKS.map((tick, idx) => {
-                  const isActiveTick = isSleepLogged && Math.abs(sleepHours - tick) < 0.01;
-                  const isCenter = tick === 8;
-                  const positionClass =
-                    idx === 0
-                      ? 'left-0'
-                      : idx === SLEEP_TICKS.length - 1
-                      ? 'right-0'
-                      : idx === 1
-                      ? 'left-[25%] -translate-x-1/2'
-                      : idx === 2
-                      ? 'left-1/2 -translate-x-1/2'
-                      : 'left-[75%] -translate-x-1/2';
-
-                  return (
-                    <button
-                      key={tick}
-                      type="button"
-                      onClick={() => onChangeSleepHours(tick)}
-                      aria-label={`Set sleep to ${tick} hours`}
-                      className={`absolute top-0 ${positionClass} min-h-[24px] px-1 rounded font-mono text-[11px] tabular-nums leading-none transition ${
-                        isActiveTick
-                          ? 'text-[#9fd2d4] font-semibold'
-                          : isCenter
-                          ? isSleepLogged
-                            ? 'text-[#c7d0db] font-medium hover:text-[#f2f4f7]'
-                            : 'text-[#aeb9c7] font-semibold hover:text-[#f2f4f7]'
-                          : 'text-[#738294] hover:text-[#c7d0db]'
-                      }`}
-                    >
-                      {tick}h
-                    </button>
-                  );
-                })}
-              </div>
-
-              {isSleepOutOfRange && (
+              {isSleepOutOfRange && sleepDragDraft === null && (
                 <p className="mt-1 text-[11px] text-[#8492a3] leading-tight">
-                  Custom value ({formatSleepHours(sleepHours)}) saved · tap pill to edit or drag slider to set 6–10h.
+                  Custom value ({formatSleepHours(sleepHours)}) saved · tap pill to edit or drag thumb to set 6–10h.
                 </p>
               )}
             </div>
