@@ -10,45 +10,41 @@ export const QuickStartBar: React.FC<QuickStartBarProps> = ({ onJustStart }) => 
   return (
     <section
       aria-label="Quick start timer"
-      className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+      className="grid grid-cols-2 gap-2.5 w-full items-stretch overflow-x-hidden"
     >
       <button
         type="button"
         onClick={() => onJustStart('accomplishment')}
-        className="min-h-[56px] rounded-2xl bg-[#d68563] px-4 py-3 text-[#12161b] hover:bg-[#df9474] active:scale-[0.985] transition flex items-center justify-between gap-3 text-left"
+        className="min-w-0 rounded-2xl bg-[#d68563] px-3 py-2.5 text-[#12161b] hover:bg-[#df9474] active:scale-[0.985] transition flex items-center gap-2 sm:gap-2.5 text-left"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#12161b]/15">
-            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+        <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-[#12161b]/15">
+          <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 text-left">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider opacity-75 leading-tight">
+            Start
           </span>
-          <div className="min-w-0">
-            <span className="block font-mono text-sm font-bold leading-tight whitespace-nowrap truncate">
-              Start Accomplishment
-            </span>
-            <span className="block text-xs text-[#12161b]/75 mt-0.5 truncate">
-              Just start · 5m goal timer
-            </span>
-          </div>
+          <span className="block text-xs sm:text-sm font-semibold leading-tight truncate">
+            Accomplishment
+          </span>
         </div>
       </button>
 
       <button
         type="button"
         onClick={() => onJustStart('pleasure')}
-        className="min-h-[56px] rounded-2xl bg-[#85ab8e] px-4 py-3 text-[#12161b] hover:bg-[#95ba9e] active:scale-[0.985] transition flex items-center justify-between gap-3 text-left"
+        className="min-w-0 rounded-2xl bg-[#85ab8e] px-3 py-2.5 text-[#12161b] hover:bg-[#95ba9e] active:scale-[0.985] transition flex items-center gap-2 sm:gap-2.5 text-left"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#12161b]/15">
-            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+        <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-[#12161b]/15">
+          <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 text-left">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider opacity-75 leading-tight">
+            Start
           </span>
-          <div className="min-w-0">
-            <span className="block font-mono text-sm font-bold leading-tight whitespace-nowrap truncate">
-              Start Pleasure
-            </span>
-            <span className="block text-xs text-[#12161b]/75 mt-0.5 truncate">
-              Just start · 5m goal timer
-            </span>
-          </div>
+          <span className="block text-xs sm:text-sm font-semibold leading-tight truncate">
+            Pleasure
+          </span>
         </div>
       </button>
     </section>

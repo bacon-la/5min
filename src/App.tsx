@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Plus } from 'lucide-react';
+import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Play, Plus } from 'lucide-react';
 import { BackupBanner } from './components/BackupBanner';
 import { BackupView } from './components/BackupView';
 import { CalendarView } from './components/CalendarView';
@@ -232,14 +232,14 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col">
-      {/* Top App Bar — clean 3-zone contract on desktop, compact 56px on mobile */}
-      <header className="sticky top-0 z-30 h-14 bg-[#12161b]/92 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      {/* Top App Bar — sticky single-row header with brand + icon-only play actions & compact Quick Log */}
+      <header className="sticky top-0 z-30 min-h-14 pt-[env(safe-area-inset-top,0px)] bg-[#12161b]/92 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-6xl mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="font-mono text-lg font-bold tracking-tight text-[#f2f4f7] whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-2.5"
+            className="font-mono text-lg font-bold tracking-tight text-[#f2f4f7] whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-2"
           >
             <img
               src={`${import.meta.env.BASE_URL}icon.svg`}
@@ -247,7 +247,7 @@ export default function App() {
               aria-hidden="true"
               className="w-7 h-7 rounded-lg shrink-0"
             />
-            <span>FiveMin</span>
+            <span className="shrink-0 whitespace-nowrap">FiveMin</span>
           </button>
 
           {/* Zone 2: Desktop single-line text navigation */}
@@ -271,17 +271,35 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Primary quick action */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Quick start play buttons + compact Quick Log */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
             <button
               type="button"
-              onClick={() => openManualLog({ category: 'accomplishment', date: getTodayKey() })}
-              className="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-[#3d88ba] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#4996ca] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              onClick={() => handleJustStartTimer('accomplishment')}
+              aria-label="Start Accomplishment"
+              title="Start Accomplishment"
+              className="w-9 h-9 rounded-lg bg-[#d68563] text-[#12161b] hover:bg-[#df9474] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
             >
-              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleJustStartTimer('pleasure')}
+              aria-label="Start Pleasure"
+              title="Start Pleasure"
+              className="w-9 h-9 rounded-lg bg-[#85ab8e] text-[#12161b] hover:bg-[#95ba9e] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+            >
+              <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => openManualLog({ category: 'accomplishment', date: getTodayKey() })}
+              className="h-9 px-2.5 rounded-lg bg-[#3d88ba] text-xs font-semibold text-white hover:bg-[#4996ca] flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" aria-hidden="true" />
               <span>Quick Log</span>
             </button>
           </div>
@@ -319,7 +337,6 @@ export default function App() {
                 date: dateKey,
               })
             }
-            onJustStartTimer={handleJustStartTimer}
           />
         )}
 

@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "FiveMin — Behavioral Activation",
+  "name": "FiveMin",
   "short_name": "FiveMin",
   "description": "Offline-first Behavioral Activation tracker using the 5-Minute Rule for Accomplishment and Pleasure.",
   "start_url": "./",

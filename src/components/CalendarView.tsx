@@ -5,7 +5,6 @@ import { Category, Difficulty, EnergyScore, MoodScore } from '../types';
 import { buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
 import { DailyCheckIn } from './DailyCheckIn';
 import { DayDetailContent, DayDetailDrawer } from './DayDetailDrawer';
-import { QuickStartBar } from './QuickStartBar';
 
 interface CalendarViewProps {
   daySummaries: Record<string, DaySummary>;
@@ -18,7 +17,6 @@ interface CalendarViewProps {
   onSetNote: (dateKey: string, note: string) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
-  onJustStartTimer: (category: Category) => void;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -44,7 +42,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSetNote,
   onDeleteLog,
   onQuickLogForDate,
-  onJustStartTimer,
 }) => {
   const todayKey = getTodayKey();
   const todayDate = parseDateKey(todayKey);
@@ -105,9 +102,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Timer-First "Just Start" Quick Buttons */}
-      <QuickStartBar onJustStart={onJustStartTimer} />
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: Monthly Calendar + Today Quick Mood */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
