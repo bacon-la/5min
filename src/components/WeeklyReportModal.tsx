@@ -4,6 +4,8 @@ import { ActivityLog, Category, EnergyScore, MoodScore } from '../types';
 import {
   addDays,
   formatCompactDuration,
+  formatShortWeekLabel,
+  getLogStartDate,
   getTodayKey,
   parseDateKey,
 } from '../utils/dates';
@@ -32,6 +34,36 @@ interface AggregatedActivity {
   totalMinutes: number;
   sessionCount: number;
   avgRating: number | null;
+}
+
+interface MoodSplitBucket {
+  avg: number;
+  count: number;
+}
+
+interface MoodSplitComparison {
+  leftLabel: string;
+  rightLabel: string;
+  left: MoodSplitBucket;
+  right: MoodSplitBucket;
+}
+
+interface TimeOfDayBucket {
+  id: 'morning' | 'afternoon' | 'evening';
+  label: string;
+  rangeHint: string;
+  accCount: number;
+  pleCount: number;
+  totalCount: number;
+  pct: number;
+}
+
+interface CompletedSubItemEntry {
+  key: string;
+  label: string;
+  taskTitle: string;
+  date: string;
+  sortKey: string;
 }
 
 function getDateWindow(endDateKey: string, length: number): string[] {
@@ -189,6 +221,8 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
   const [weekOffset, setWeekOffset] = useState(0);
   const [showAllAcc, setShowAllAcc] = useState(false);
   const [showAllPle, setShowAllPle] = useState(false);
+  const [showDeeperPatterns, setShowDeeperPatterns] = useState(true);
+  const [showSubItemsList, setShowSubItemsList] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const todayKey = getTodayKey();
@@ -199,6 +233,8 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     setWeekOffset(0);
     setShowAllAcc(false);
     setShowAllPle(false);
+    setShowDeeperPatterns(true);
+    setShowSubItemsList(false);
     setCopied(false);
 
     const prevOverflow = document.body.style.overflow;
@@ -301,6 +337,216 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     const topAccomplishments = aggregateActivities(windowLogs, 'accomplishment');
     const topPleasure = aggregateActivities(windowLogs, 'pleasure');
 
+    // --- Deeper Patterns: 1. Difficulty vs. Effort Breakdown ---
+    let accRatingSum = 0;
+    let accRatingCount = 0;
+    let hardestTask: {
+      title: string;
+      difficulty: number;
+      minutes: number;
+      sortKey: string;
+    } | null = null;
+
+    let pleRatingSum = 0;
+    let pleRatingCount = 0;
+    let pleLightCount = 0;
+    let pleModCount = 0;
+    let pleChallengingCount = 0;
+
+    // --- Deeper Patterns: 3. Time-of-Day Distribution ---
+    const todCounts = {
+      morning: { acc: 0, ple: 0 },
+      afternoon: { acc: 0, ple: 0 },
+      evening: { acc: 0, ple: 0 },
+    };
+    let todTimedTotal = 0;
+    let todUntimedTotal = 0;
+
+    // --- Deeper Patterns: 4. Completed Sub-Items Summary ---
+    const completedSubItemEntries: CompletedSubItemEntry[] = [];
+    let subItemSessionCount = 0;
+
+    for (const log of windowLogs) {
+      const hasRating =
+        typeof log.difficulty === 'number' &&
+        Number.isFinite(log.difficulty) &&
+        log.difficulty >= 1 &&
+        log.difficulty <= 5 &&
+        (log.minutes > 0 || !log.isCompletion);
+
+      if (hasRating) {
+        if (log.category === 'accomplishment') {
+          accRatingSum += log.difficulty;
+          accRatingCount += 1;
+          const cleanTitle = log.title.trim();
+          if (cleanTitle) {
+            const sortKey = `${log.date}_${log.startedAt ?? log.createdAt ?? ''}`;
+            const isHarder =
+              !hardestTask ||
+              log.difficulty > hardestTask.difficulty ||
+              (log.difficulty === hardestTask.difficulty &&
+                log.minutes > hardestTask.minutes) ||
+              (log.difficulty === hardestTask.difficulty &&
+                log.minutes === hardestTask.minutes &&
+                sortKey > hardestTask.sortKey);
+            if (isHarder) {
+              hardestTask = {
+                title: cleanTitle,
+                difficulty: log.difficulty,
+                minutes: log.minutes,
+                sortKey,
+              };
+            }
+          }
+        } else {
+          pleRatingSum += log.difficulty;
+          pleRatingCount += 1;
+          if (log.difficulty <= 2) pleLightCount += 1;
+          else if (log.difficulty === 3) pleModCount += 1;
+          else pleChallengingCount += 1;
+        }
+      }
+
+      // Time-of-day bucketing (exclude untimed / backdated entries)
+      const startDate = getLogStartDate(log);
+      if (startDate) {
+        const hour = startDate.getHours();
+        const bucketKey =
+          hour >= 5 && hour <= 11
+            ? 'morning'
+            : hour >= 12 && hour <= 16
+            ? 'afternoon'
+            : 'evening';
+        if (log.category === 'accomplishment') {
+          todCounts[bucketKey].acc += 1;
+        } else {
+          todCounts[bucketKey].ple += 1;
+        }
+        todTimedTotal += 1;
+      } else {
+        todUntimedTotal += 1;
+      }
+
+      // Completed sub-items (Accomplishment sessions)
+      if (
+        log.category === 'accomplishment' &&
+        Array.isArray(log.completedSubItems) &&
+        log.completedSubItems.length > 0
+      ) {
+        const cleanSubs = log.completedSubItems
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter(Boolean);
+        if (cleanSubs.length > 0) {
+          subItemSessionCount += 1;
+          const sortKey = `${log.date}_${log.startedAt ?? log.createdAt ?? ''}`;
+          const taskTitle = log.title.trim() || 'Accomplishment';
+          cleanSubs.forEach((label, idx) => {
+            completedSubItemEntries.push({
+              key: `${log.id}_${idx}`,
+              label,
+              taskTitle,
+              date: log.date,
+              sortKey,
+            });
+          });
+        }
+      }
+    }
+
+    completedSubItemEntries.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+
+    // --- Deeper Patterns: 2. Simple Split Comparisons (Small-Sample Guard >= 2 per bucket) ---
+    const sleepLowMoods: number[] = [];
+    const sleepHighMoods: number[] = [];
+    const pleYesMoods: number[] = [];
+    const pleNoMoods: number[] = [];
+
+    for (const dk of currentKeys) {
+      const m = moods[dk];
+      if (typeof m !== 'number' || !Number.isFinite(m)) continue;
+
+      const s = sleepHours[dk];
+      if (typeof s === 'number' && Number.isFinite(s)) {
+        if (s < 7) sleepLowMoods.push(m);
+        else sleepHighMoods.push(m);
+      }
+
+      if (pleDaySet.has(dk)) pleYesMoods.push(m);
+      else pleNoMoods.push(m);
+    }
+
+    const avgOf = (arr: number[]) =>
+      arr.reduce((sum, v) => sum + v, 0) / arr.length;
+
+    const sleepMoodSplit: MoodSplitComparison | null =
+      sleepLowMoods.length >= 2 && sleepHighMoods.length >= 2
+        ? {
+            leftLabel: '< 7h',
+            rightLabel: '≥ 7h',
+            left: { avg: avgOf(sleepLowMoods), count: sleepLowMoods.length },
+            right: { avg: avgOf(sleepHighMoods), count: sleepHighMoods.length },
+          }
+        : null;
+
+    const pleasureMoodSplit: MoodSplitComparison | null =
+      pleYesMoods.length >= 2 && pleNoMoods.length >= 2
+        ? {
+            leftLabel: 'Logged',
+            rightLabel: 'None',
+            left: { avg: avgOf(pleYesMoods), count: pleYesMoods.length },
+            right: { avg: avgOf(pleNoMoods), count: pleNoMoods.length },
+          }
+        : null;
+
+    const timeOfDayBuckets: TimeOfDayBucket[] = [
+      {
+        id: 'morning',
+        label: 'Morning',
+        rangeHint: '5a–12p',
+        accCount: todCounts.morning.acc,
+        pleCount: todCounts.morning.ple,
+        totalCount: todCounts.morning.acc + todCounts.morning.ple,
+        pct:
+          todTimedTotal > 0
+            ? Math.round(
+                ((todCounts.morning.acc + todCounts.morning.ple) / todTimedTotal) *
+                  100
+              )
+            : 0,
+      },
+      {
+        id: 'afternoon',
+        label: 'Afternoon',
+        rangeHint: '12p–5p',
+        accCount: todCounts.afternoon.acc,
+        pleCount: todCounts.afternoon.ple,
+        totalCount: todCounts.afternoon.acc + todCounts.afternoon.ple,
+        pct:
+          todTimedTotal > 0
+            ? Math.round(
+                ((todCounts.afternoon.acc + todCounts.afternoon.ple) /
+                  todTimedTotal) *
+                  100
+              )
+            : 0,
+      },
+      {
+        id: 'evening',
+        label: 'Evening / Night',
+        rangeHint: '5p–5a',
+        accCount: todCounts.evening.acc,
+        pleCount: todCounts.evening.ple,
+        totalCount: todCounts.evening.acc + todCounts.evening.ple,
+        pct:
+          todTimedTotal > 0
+            ? Math.round(
+                ((todCounts.evening.acc + todCounts.evening.ple) / todTimedTotal) *
+                  100
+              )
+            : 0,
+      },
+    ];
+
     return {
       mood: moodSummary,
       energy: energySummary,
@@ -320,6 +566,24 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
       avgSessionMinutes,
       topAccomplishments,
       topPleasure,
+      deeper: {
+        accAvgDifficulty:
+          accRatingCount > 0 ? accRatingSum / accRatingCount : null,
+        accRatedCount: accRatingCount,
+        hardestTask,
+        pleAvgEffort: pleRatingCount > 0 ? pleRatingSum / pleRatingCount : null,
+        pleRatedCount: pleRatingCount,
+        pleLightCount,
+        pleModCount,
+        pleChallengingCount,
+        sleepMoodSplit,
+        pleasureMoodSplit,
+        timeOfDayBuckets,
+        todTimedTotal,
+        todUntimedTotal,
+        completedSubItemEntries,
+        subItemSessionCount,
+      },
     };
   }, [currentKeys, priorKeys, moods, energy, sleepHours, logs, startDateKey, endDateKey]);
 
@@ -391,6 +655,60 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
           `- ${item.title}: ${formatCompactDuration(item.totalMinutes)} (${item.sessionCount} ${item.sessionCount === 1 ? 'session' : 'sessions'}${ratingPart})`
         );
       }
+    }
+
+    const deeperLines: string[] = [];
+    const { deeper } = report;
+
+    if (deeper.accAvgDifficulty !== null) {
+      const hardestPart = deeper.hardestTask
+        ? ` · Hardest: ${deeper.hardestTask.title} (${deeper.hardestTask.difficulty}/5)`
+        : '';
+      deeperLines.push(
+        `- Accomplishment Diff: ${deeper.accAvgDifficulty.toFixed(1)}/5${hardestPart}`
+      );
+    }
+    if (deeper.pleAvgEffort !== null) {
+      deeperLines.push(
+        `- Pleasure Effort: ${deeper.pleAvgEffort.toFixed(1)}/5 (Light 1–2: ${deeper.pleLightCount} · Mod 3: ${deeper.pleModCount} · Challenging 4–5: ${deeper.pleChallengingCount})`
+      );
+    }
+    if (deeper.sleepMoodSplit) {
+      const s = deeper.sleepMoodSplit;
+      deeperLines.push(
+        `- Mood by Sleep: ${s.leftLabel} ${s.left.avg.toFixed(1)} (${s.left.count}d) vs. ${s.rightLabel} ${s.right.avg.toFixed(1)} (${s.right.count}d)`
+      );
+    }
+    if (deeper.pleasureMoodSplit) {
+      const p = deeper.pleasureMoodSplit;
+      deeperLines.push(
+        `- Mood by Pleasure: ${p.leftLabel} ${p.left.avg.toFixed(1)} (${p.left.count}d) vs. ${p.rightLabel} ${p.right.avg.toFixed(1)} (${p.right.count}d)`
+      );
+    }
+    if (deeper.todTimedTotal > 0) {
+      const untimedNote =
+        deeper.todUntimedTotal > 0
+          ? `, ${deeper.todUntimedTotal} untimed excluded`
+          : '';
+      const bucketSummary = deeper.timeOfDayBuckets
+        .map((b) => `${b.label} ${b.totalCount} (${b.pct}%)`)
+        .join(' · ');
+      deeperLines.push(
+        `- Time of Day (${deeper.todTimedTotal} timed${untimedNote}): ${bucketSummary}`
+      );
+    }
+    if (deeper.completedSubItemEntries.length > 0) {
+      const n = deeper.completedSubItemEntries.length;
+      const sc = deeper.subItemSessionCount;
+      deeperLines.push(
+        `- Completed Sub-Items: ${n} across ${sc} ${sc === 1 ? 'session' : 'sessions'}`
+      );
+    }
+
+    if (deeperLines.length > 0) {
+      lines.push('');
+      lines.push('DEEPER PATTERNS');
+      lines.push(...deeperLines);
     }
 
     return lines.join('\n');
@@ -472,6 +790,7 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     setWeekOffset((prev) => Math.min(0, prev + delta));
     setShowAllAcc(false);
     setShowAllPle(false);
+    setShowSubItemsList(false);
   };
 
   return (
@@ -783,6 +1102,372 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
                   </li>
                 ))}
               </ul>
+            )}
+          </section>
+
+          {/* 5. Deeper Patterns */}
+          <section aria-label="Deeper patterns" className="w-full max-w-full min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowDeeperPatterns((v) => !v)}
+              aria-expanded={showDeeperPatterns}
+              className="flex items-center justify-between w-full py-1 mb-2 rounded-lg text-left hover:bg-white/[0.03] transition min-w-0"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <ChevronRight
+                  className={`w-3.5 h-3.5 text-[#9aa6b5] shrink-0 transition-transform duration-150 ${
+                    showDeeperPatterns ? 'rotate-90' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#9aa6b5] truncate">
+                  Deeper Patterns
+                </h3>
+              </span>
+              <span className="text-[11px] text-[#6e7b8b] shrink-0 ml-2">
+                {showDeeperPatterns ? 'Hide' : 'Show'}
+              </span>
+            </button>
+
+            {showDeeperPatterns && (
+              <div className="space-y-2.5 w-full max-w-full min-w-0">
+                {/* 5A. Difficulty vs. Effort Breakdown */}
+                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2.5 w-full max-w-full min-w-0">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5]">
+                    Difficulty vs. Effort
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-full">
+                    {/* Accomplishment Difficulty */}
+                    <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 min-w-0">
+                        <span className="text-[11px] font-medium text-[#9aa6b5] truncate">
+                          Accomplishment
+                        </span>
+                        <span className="font-mono text-sm font-semibold text-[#d68563] tabular-nums shrink-0">
+                          {report.deeper.accAvgDifficulty !== null
+                            ? `Diff ${report.deeper.accAvgDifficulty.toFixed(1)}/5`
+                            : '—'}
+                        </span>
+                      </div>
+                      {report.deeper.hardestTask ? (
+                        <p className="text-[11px] text-[#c7d0db] leading-snug truncate">
+                          <span className="text-[#8492a3]">Hardest: </span>
+                          <span className="text-[#f2f4f7]">{report.deeper.hardestTask.title}</span>{' '}
+                          <span className="font-mono text-[#d68563] tabular-nums">
+                            ({report.deeper.hardestTask.difficulty}/5)
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-[#6e7b8b] leading-snug">
+                          No rated tasks this period.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Pleasure Effort */}
+                    <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 min-w-0">
+                        <span className="text-[11px] font-medium text-[#9aa6b5] truncate">
+                          Pleasure
+                        </span>
+                        <span className="font-mono text-sm font-semibold text-[#85ab8e] tabular-nums shrink-0">
+                          {report.deeper.pleAvgEffort !== null
+                            ? `Effort ${report.deeper.pleAvgEffort.toFixed(1)}/5`
+                            : '—'}
+                        </span>
+                      </div>
+                      {report.deeper.pleRatedCount > 0 ? (
+                        <p className="text-[11px] text-[#9aa6b5] leading-snug tabular-nums">
+                          Light (1–2):{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {report.deeper.pleLightCount}
+                          </span>{' '}
+                          · Mod (3):{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {report.deeper.pleModCount}
+                          </span>{' '}
+                          · Challenging (4–5):{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {report.deeper.pleChallengingCount}
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-[#6e7b8b] leading-snug">
+                          No rated pleasure sessions this period.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5B. Simple Split Comparisons (Average Mood with >= 2d/bucket guard) */}
+                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2 w-full max-w-full min-w-0">
+                  <div className="flex items-baseline justify-between gap-2 min-w-0">
+                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5] truncate">
+                      Mood Comparisons
+                    </h4>
+                    <span className="text-[10px] text-[#8492a3] shrink-0">Avg Mood (1–5)</span>
+                  </div>
+
+                  {report.deeper.sleepMoodSplit || report.deeper.pleasureMoodSplit ? (
+                    <div
+                      className={`grid gap-2 w-full max-w-full ${
+                        report.deeper.sleepMoodSplit && report.deeper.pleasureMoodSplit
+                          ? 'grid-cols-2'
+                          : 'grid-cols-1'
+                      }`}
+                    >
+                      {report.deeper.sleepMoodSplit && (
+                        <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-1.5">
+                          <p className="text-[11px] font-medium text-[#7cc8ca] truncate">
+                            By Sleep
+                          </p>
+                          <div className="space-y-1 tabular-nums">
+                            <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+                              <span className="text-[11px] text-[#9aa6b5] whitespace-nowrap">
+                                {report.deeper.sleepMoodSplit.leftLabel}
+                              </span>
+                              <span className="text-xs whitespace-nowrap shrink-0">
+                                <span className="font-mono font-semibold text-[#bae6fd]">
+                                  {report.deeper.sleepMoodSplit.left.avg.toFixed(1)}
+                                </span>{' '}
+                                <span className="text-[10px] text-[#8492a3]">
+                                  ({report.deeper.sleepMoodSplit.left.count}d)
+                                </span>
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+                              <span className="text-[11px] text-[#9aa6b5] whitespace-nowrap">
+                                {report.deeper.sleepMoodSplit.rightLabel}
+                              </span>
+                              <span className="text-xs whitespace-nowrap shrink-0">
+                                <span className="font-mono font-semibold text-[#bae6fd]">
+                                  {report.deeper.sleepMoodSplit.right.avg.toFixed(1)}
+                                </span>{' '}
+                                <span className="text-[10px] text-[#8492a3]">
+                                  ({report.deeper.sleepMoodSplit.right.count}d)
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {report.deeper.pleasureMoodSplit && (
+                        <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-1.5">
+                          <p className="text-[11px] font-medium text-[#85ab8e] truncate">
+                            By Pleasure
+                          </p>
+                          <div className="space-y-1 tabular-nums">
+                            <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+                              <span className="text-[11px] text-[#9aa6b5] whitespace-nowrap">
+                                {report.deeper.pleasureMoodSplit.leftLabel}
+                              </span>
+                              <span className="text-xs whitespace-nowrap shrink-0">
+                                <span className="font-mono font-semibold text-[#bae6fd]">
+                                  {report.deeper.pleasureMoodSplit.left.avg.toFixed(1)}
+                                </span>{' '}
+                                <span className="text-[10px] text-[#8492a3]">
+                                  ({report.deeper.pleasureMoodSplit.left.count}d)
+                                </span>
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+                              <span className="text-[11px] text-[#9aa6b5] whitespace-nowrap">
+                                {report.deeper.pleasureMoodSplit.rightLabel}
+                              </span>
+                              <span className="text-xs whitespace-nowrap shrink-0">
+                                <span className="font-mono font-semibold text-[#bae6fd]">
+                                  {report.deeper.pleasureMoodSplit.right.avg.toFixed(1)}
+                                </span>{' '}
+                                <span className="text-[10px] text-[#8492a3]">
+                                  ({report.deeper.pleasureMoodSplit.right.count}d)
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[#8492a3] leading-snug">
+                      Need 2+ logged days per group in this 7-day window to show mood comparisons.
+                    </p>
+                  )}
+                </div>
+
+                {/* 5C. Time-of-Day Distribution */}
+                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2.5 w-full max-w-full min-w-0">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5] truncate">
+                      Time of Day
+                    </h4>
+                    {report.deeper.todTimedTotal > 0 && (
+                      <div className="flex items-center gap-2.5 text-[10px] text-[#8492a3] shrink-0">
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className="h-2 w-2 rounded-[2px] bg-[#d68563]"
+                            aria-hidden="true"
+                          />
+                          <span>Acc</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className="h-2 w-2 rounded-[2px] bg-[#85ab8e]"
+                            aria-hidden="true"
+                          />
+                          <span>Ple</span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {report.deeper.todTimedTotal === 0 ? (
+                    <p className="text-[11px] text-[#8492a3]">
+                      No timestamped sessions this period.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="space-y-2">
+                        {report.deeper.timeOfDayBuckets.map((bucket) => {
+                          const accWidth =
+                            report.deeper.todTimedTotal > 0
+                              ? (bucket.accCount / report.deeper.todTimedTotal) * 100
+                              : 0;
+                          const pleWidth =
+                            report.deeper.todTimedTotal > 0
+                              ? (bucket.pleCount / report.deeper.todTimedTotal) * 100
+                              : 0;
+                          return (
+                            <div key={bucket.id} className="space-y-1 min-w-0">
+                              <div className="flex items-baseline justify-between gap-2 text-xs min-w-0">
+                                <span className="text-[#c7d0db] truncate">
+                                  {bucket.label}{' '}
+                                  <span className="text-[10px] text-[#6e7b8b]">
+                                    ({bucket.rangeHint})
+                                  </span>
+                                </span>
+                                <span className="font-mono text-[11px] text-[#c7d0db] tabular-nums whitespace-nowrap shrink-0">
+                                  {bucket.totalCount}{' '}
+                                  <span className="text-[#8492a3]">({bucket.pct}%)</span>
+                                </span>
+                              </div>
+                              <div
+                                className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden"
+                                aria-hidden="true"
+                              >
+                                {bucket.totalCount > 0 && (
+                                  <svg
+                                    viewBox="0 0 100 6"
+                                    preserveAspectRatio="none"
+                                    className="h-full w-full block"
+                                  >
+                                    {accWidth > 0 && (
+                                      <rect
+                                        x="0"
+                                        y="0"
+                                        width={accWidth}
+                                        height="6"
+                                        fill="#d68563"
+                                      />
+                                    )}
+                                    {pleWidth > 0 && (
+                                      <rect
+                                        x={accWidth}
+                                        y="0"
+                                        width={pleWidth}
+                                        height="6"
+                                        fill="#85ab8e"
+                                      />
+                                    )}
+                                  </svg>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[10px] text-[#8492a3] tabular-nums">
+                        Based on {report.deeper.todTimedTotal} timed{' '}
+                        {report.deeper.todTimedTotal === 1 ? 'session' : 'sessions'}
+                        {report.deeper.todUntimedTotal > 0
+                          ? ` · ${report.deeper.todUntimedTotal} untimed excluded`
+                          : ''}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {/* 5D. Completed Sub-Items Summary */}
+                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 w-full max-w-full min-w-0">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
+                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5]">
+                        Completed Sub-Items
+                      </h4>
+                      {report.deeper.completedSubItemEntries.length > 0 ? (
+                        <p className="mt-0.5 text-xs text-[#c7d0db] tabular-nums">
+                          <span className="font-mono font-semibold text-[#d68563]">
+                            {report.deeper.completedSubItemEntries.length}{' '}
+                            {report.deeper.completedSubItemEntries.length === 1
+                              ? 'sub-item'
+                              : 'sub-items'}
+                          </span>{' '}
+                          completed across{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {report.deeper.subItemSessionCount}
+                          </span>{' '}
+                          {report.deeper.subItemSessionCount === 1 ? 'session' : 'sessions'}
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 text-[11px] text-[#8492a3]">
+                          No sub-items completed this period.
+                        </p>
+                      )}
+                    </div>
+
+                    {report.deeper.completedSubItemEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSubItemsList((v) => !v)}
+                        aria-expanded={showSubItemsList}
+                        className="min-h-[32px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-[11px] font-medium text-[#c7d0db] hover:bg-[#212a34] hover:text-[#f2f4f7] transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <span>{showSubItemsList ? 'Hide' : 'Show list'}</span>
+                        <ChevronRight
+                          className={`w-3 h-3 transition-transform duration-150 ${
+                            showSubItemsList ? 'rotate-90' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  {showSubItemsList && report.deeper.completedSubItemEntries.length > 0 && (
+                    <ul className="mt-2.5 pt-2 border-t border-white/[0.07] space-y-1.5">
+                      {report.deeper.completedSubItemEntries.map((entry) => (
+                        <li
+                          key={entry.key}
+                          className="flex items-start justify-between gap-2 text-xs min-w-0"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[#f2f4f7] leading-snug break-words [overflow-wrap:anywhere]">
+                              {entry.label}
+                            </p>
+                            <p className="text-[11px] text-[#8492a3] truncate">
+                              {entry.taskTitle}
+                            </p>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#8492a3] tabular-nums whitespace-nowrap shrink-0 pt-0.5">
+                            {formatShortWeekLabel(entry.date)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             )}
           </section>
         </div>
