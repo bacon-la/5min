@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveTimer,
   ActivityLog,
@@ -138,9 +138,15 @@ function sanitizeImportedData(raw: unknown): AppData | null {
         const allowLater = prefix === 'task' || prefix === 'fun';
         const completed = !repeatable && item.completed === true;
         const shelved = allowLater && !completed && item.shelved === true;
-        const rawUnshelveDate =
-          typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate)
+        const rawDateCandidate =
+          typeof item.unshelveDate === 'string'
             ? item.unshelveDate
+            : typeof item.laterUntil === 'string'
+            ? item.laterUntil
+            : null;
+        const rawUnshelveDate =
+          rawDateCandidate && /^\d{4}-\d{2}-\d{2}$/.test(rawDateCandidate)
+            ? rawDateCandidate
             : null;
         const unshelveDate =
           allowLater && !completed ? (shelved ? rawUnshelveDate : null) : undefined;
@@ -312,9 +318,10 @@ function sanitizeImportedData(raw: unknown): AppData | null {
 function applyAutoUnshelve(
   tasks: ListItem[],
   todayKey: string
-): { tasks: ListItem[]; changed: boolean } {
+): { tasks: ListItem[]; changed: boolean; returnedTitles: string[] } {
   const dueFinite: ListItem[] = [];
   const dueRepeatableIds = new Set<string>();
+  const returnedTitles: string[] = [];
   for (const t of tasks) {
     if (
       !t.completed &&
@@ -323,6 +330,7 @@ function applyAutoUnshelve(
       /^\d{4}-\d{2}-\d{2}$/.test(t.unshelveDate) &&
       t.unshelveDate <= todayKey
     ) {
+      returnedTitles.push(t.title);
       if (t.repeatable) {
         dueRepeatableIds.add(t.id);
       } else {
@@ -331,7 +339,7 @@ function applyAutoUnshelve(
     }
   }
   if (dueFinite.length === 0 && dueRepeatableIds.size === 0) {
-    return { tasks, changed: false };
+    return { tasks, changed: false, returnedTitles: [] };
   }
 
   const dueFiniteIds = new Set(dueFinite.map((t) => t.id));
@@ -372,6 +380,7 @@ function applyAutoUnshelve(
   return {
     tasks: [...promotedFinite, ...shiftedActiveFinite, ...others],
     changed: true,
+    returnedTitles,
   };
 }
 
@@ -429,25 +438,29 @@ function applyAutoUnshelvePleasure(
   };
 }
 
-function loadInitialData(): AppData {
+function loadInitialState(): { data: AppData; initialReturnedTitles: string[] } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialData();
+    if (!raw) return { data: createInitialData(), initialReturnedTitles: [] };
     const parsed = JSON.parse(raw);
     const cleaned = sanitizeImportedData(parsed);
-    if (!cleaned) return createInitialData();
+    if (!cleaned) return { data: createInitialData(), initialReturnedTitles: [] };
     const todayKey = getTodayKey();
     const unshelvedTasks = applyAutoUnshelve(cleaned.tasks, todayKey);
     const unshelvedPleasure = applyAutoUnshelvePleasure(cleaned.pleasureItems, todayKey);
-    return unshelvedTasks.changed || unshelvedPleasure.changed
-      ? {
-          ...cleaned,
-          tasks: unshelvedTasks.tasks,
-          pleasureItems: unshelvedPleasure.pleasureItems,
-        }
-      : cleaned;
+    return {
+      data:
+        unshelvedTasks.changed || unshelvedPleasure.changed
+          ? {
+              ...cleaned,
+              tasks: unshelvedTasks.tasks,
+              pleasureItems: unshelvedPleasure.pleasureItems,
+            }
+          : cleaned,
+      initialReturnedTitles: unshelvedTasks.returnedTitles,
+    };
   } catch {
-    return createInitialData();
+    return { data: createInitialData(), initialReturnedTitles: [] };
   }
 }
 
@@ -484,9 +497,27 @@ export interface PleasureItemStats {
   lastDate: string | null;
 }
 
+export interface ResurfacedNotice {
+  id: number;
+  titles: string[];
+}
+
 export function useAppStore() {
-  const [data, setData] = useState<AppData>(loadInitialData);
+  const initialRef = useRef<{ data: AppData; initialReturnedTitles: string[] } | null>(null);
+  if (initialRef.current === null) {
+    initialRef.current = loadInitialState();
+  }
+
+  const [data, setData] = useState<AppData>(() => initialRef.current!.data);
   const [activeTimer, setActiveTimer] = useState<ActiveTimer | null>(loadInitialTimer);
+  const [resurfacedNotice, setResurfacedNotice] = useState<ResurfacedNotice | null>(() =>
+    initialRef.current!.initialReturnedTitles.length > 0
+      ? { id: 1, titles: initialRef.current!.initialReturnedTitles }
+      : null
+  );
+  const dataRef = useRef<AppData>(data);
+  dataRef.current = data;
+  const noticeCounterRef = useRef<number>(1);
 
   // Auto-save to localStorage on every state update
   useEffect(() => {
@@ -509,36 +540,46 @@ export function useAppStore() {
     }
   }, [activeTimer]);
 
-  // Auto-unshelve due tasks and pleasure items on load and whenever the app becomes visible or regains focus
-  useEffect(() => {
-    const checkAutoUnshelve = () => {
-      const todayKey = getTodayKey();
-      setData((prev) => {
-        const taskResult = applyAutoUnshelve(prev.tasks, todayKey);
-        const pleasureResult = applyAutoUnshelvePleasure(prev.pleasureItems, todayKey);
-        if (!taskResult.changed && !pleasureResult.changed) return prev;
-        return {
-          ...prev,
-          tasks: taskResult.tasks,
-          pleasureItems: pleasureResult.pleasureItems,
-        };
-      });
-    };
+  const checkDueLaterItems = useCallback(() => {
+    const todayKey = getTodayKey();
+    const current = dataRef.current;
+    const taskResult = applyAutoUnshelve(current.tasks, todayKey);
+    const pleasureResult = applyAutoUnshelvePleasure(current.pleasureItems, todayKey);
+    if (!taskResult.changed && !pleasureResult.changed) return;
 
+    const nextData: AppData = {
+      ...current,
+      tasks: taskResult.tasks,
+      pleasureItems: pleasureResult.pleasureItems,
+    };
+    dataRef.current = nextData;
+    setData(nextData);
+
+    if (taskResult.returnedTitles.length > 0) {
+      noticeCounterRef.current += 1;
+      setResurfacedNotice({
+        id: noticeCounterRef.current,
+        titles: taskResult.returnedTitles,
+      });
+    }
+  }, []);
+
+  // Auto-unshelve due tasks and pleasure items whenever the app becomes visible or regains focus
+  useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkAutoUnshelve();
+        checkDueLaterItems();
       }
     };
 
-    checkAutoUnshelve();
+    checkDueLaterItems();
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', checkAutoUnshelve);
+    window.addEventListener('focus', checkDueLaterItems);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', checkAutoUnshelve);
+      window.removeEventListener('focus', checkDueLaterItems);
     };
-  }, []);
+  }, [checkDueLaterItems]);
 
   // Precomputed map of daily summaries for fast calendar rendering
   const daySummaries = useMemo(() => {
@@ -1635,5 +1676,7 @@ export function useAppStore() {
     markBackupCompleted,
     exportJson,
     importJson,
+    resurfacedNotice,
+    checkDueLaterItems,
   };
 }

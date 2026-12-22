@@ -3,7 +3,7 @@ import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Play, Plus } fr
 import { BackupBanner } from './components/BackupBanner';
 import { BackupView } from './components/BackupView';
 import { CalendarView } from './components/CalendarView';
-import { CompleteTaskModal } from './components/CompleteTaskModal';
+import { CompleteTaskModal, TaskAfterAction } from './components/CompleteTaskModal';
 import { ListsView } from './components/ListsView';
 import { ManualLogModal, ManualLogPreset } from './components/ManualLogModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -59,6 +59,8 @@ export default function App() {
     markBackupCompleted,
     exportJson,
     importJson,
+    resurfacedNotice,
+    checkDueLaterItems,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
@@ -94,6 +96,24 @@ export default function App() {
     const id = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(id);
   }, [toast]);
+
+  // Run due-date resurfacing check whenever returning to the Lists tab
+  useEffect(() => {
+    if (activeTab === 'lists') {
+      checkDueLaterItems();
+    }
+  }, [activeTab, checkDueLaterItems]);
+
+  // Quiet non-blocking toast when 1+ scheduled Later tasks automatically resurface
+  useEffect(() => {
+    if (!resurfacedNotice || resurfacedNotice.titles.length === 0) return;
+    const { titles } = resurfacedNotice;
+    setToast(
+      titles.length === 1
+        ? `${titles[0]} returned from Later`
+        : `${titles.length} tasks returned from Later`
+    );
+  }, [resurfacedNotice]);
 
   const openManualLog = (preset: ManualLogPreset) => {
     setManualLogPreset(preset);
@@ -174,25 +194,27 @@ export default function App() {
     const isToday = input.date === getTodayKey();
     const dateSuffix = isToday ? '' : ` on ${formatReadableDate(input.date)}`;
 
+    const titleLabel = input.title.trim() || label;
+
     if (input.markTaskComplete) {
-      const minsPrefix = input.minutes > 0 ? `Logged ${input.minutes}m · ` : '';
+      const minsPrefix = input.minutes > 0 ? `Logged ${titleLabel} · ${input.minutes}m · ` : `${titleLabel} · `;
       setToast(
         justEarned
-          ? `${minsPrefix}Task completed${dateSuffix} & checkmark earned!`
-          : `${minsPrefix}Task marked complete${dateSuffix}.`
+          ? `${minsPrefix}Completed${dateSuffix} & checkmark earned!`
+          : `${minsPrefix}Completed${dateSuffix}`
       );
     } else if (input.moveTaskToLater) {
-      const returnSuffix =
-        typeof input.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate)
-          ? ` (returns ${formatShortWeekLabel(input.unshelveDate)})`
-          : '';
+      const hasReturn =
+        typeof input.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate);
+      const laterSuffix = hasReturn
+        ? `Later until ${formatShortWeekLabel(input.unshelveDate!)}`
+        : 'Moved to Later';
       setToast(
         justEarned
-          ? `Logged ${input.minutes}m${dateSuffix} · Checkmark earned & moved to Later${returnSuffix}!`
-          : `Logged ${input.minutes}m${dateSuffix} & moved to Later${returnSuffix}.`
+          ? `Logged ${titleLabel} · ${input.minutes}m${dateSuffix} · ${laterSuffix} · Checkmark earned!`
+          : `Logged ${titleLabel} · ${input.minutes}m${dateSuffix} · ${laterSuffix}`
       );
     } else {
-      const titleLabel = input.title.trim() || label;
       setToast(
         justEarned
           ? `Logged ${titleLabel} · ${input.minutes}m${dateSuffix} · ${label} checkmark earned!`
@@ -206,7 +228,20 @@ export default function App() {
     minutes: number;
     date: string;
     note?: string;
+    afterAction: TaskAfterAction;
+    unshelveDate?: string | null;
   }) => {
+    if (input.afterAction === 'later' && input.minutes === 0) {
+      setTaskShelved(input.task.id, true, input.unshelveDate ?? null);
+      setCompletingTask(null);
+      setToast(
+        input.unshelveDate
+          ? `${input.task.title} · Later until ${formatShortWeekLabel(input.unshelveDate)}`
+          : `${input.task.title} · Moved to Later`
+      );
+      return;
+    }
+
     handleSaveLog({
       date: input.date,
       category: 'accomplishment',
@@ -215,20 +250,12 @@ export default function App() {
       difficulty: input.task.difficulty,
       note: input.note,
       sourceItemId: input.task.id,
-      markTaskComplete: true,
-      isCompletion: true,
+      markTaskComplete: input.afterAction === 'done',
+      moveTaskToLater: input.afterAction === 'later',
+      unshelveDate: input.afterAction === 'later' ? (input.unshelveDate ?? null) : undefined,
+      isCompletion: input.afterAction === 'done',
     });
     setCompletingTask(null);
-  };
-
-  const handleMoveTaskToLater = (task: ListItem, unshelveDate: string | null) => {
-    setTaskShelved(task.id, true, unshelveDate);
-    setCompletingTask(null);
-    setToast(
-      unshelveDate
-        ? `Moved "${task.title}" to Later (returns ${formatShortWeekLabel(unshelveDate)}).`
-        : `Moved "${task.title}" to Later.`
-    );
   };
 
   const handleDownloadBackup = () => {
@@ -441,7 +468,6 @@ export default function App() {
         loggedMinutes={completingTask ? itemLoggedMinutes[completingTask.id] ?? 0 : 0}
         onClose={() => setCompletingTask(null)}
         onConfirm={handleConfirmCompleteTask}
-        onMoveToLater={handleMoveTaskToLater}
       />
 
       {/* Active Built-In 5-Minute Timer Overlay */}

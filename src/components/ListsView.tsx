@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpToLine,
-  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -20,12 +19,12 @@ import {
 import { PleasureItemStats } from '../hooks/useAppStore';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem, SubtaskItem } from '../types';
 import {
-  addDays,
   formatLoggedDuration,
   formatRelativeLocalDate,
   formatShortWeekLabel,
   getTodayKey,
 } from '../utils/dates';
+import { ReturnDatePicker } from './ReturnDatePicker';
 
 interface ListsViewProps {
   activeListTab: Category;
@@ -442,58 +441,16 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 </button>
               </div>
 
-              {/* Optional Auto-Return Date editor when item is shelved */}
+              {/* Optional Return Date editor when item is in Later */}
               {editShelved && (
-                <div className="rounded-xl bg-[#192028] border border-white/[0.08] p-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor={`edit-unshelve-date-${item.id}`}
-                      className="text-xs font-medium text-[#9aa6b5] inline-flex items-center gap-1"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-[#8492a3]" aria-hidden="true" />
-                      <span>Auto-return date (optional)</span>
-                    </label>
-                    <span className="text-[11px] text-[#c7d0db] tabular-nums">
-                      {/^\d{4}-\d{2}-\d{2}$/.test(editUnshelveDate)
-                        ? `Returns ${formatShortWeekLabel(editUnshelveDate)}`
-                        : 'Indefinite'}
-                    </span>
-                  </div>
-                  <input
-                    id={`edit-unshelve-date-${item.id}`}
-                    type="date"
-                    value={editUnshelveDate}
-                    onChange={(e) => setEditUnshelveDate(e.target.value)}
-                    className="w-full min-h-[38px] rounded-lg bg-[#12161b] border border-white/[0.12] px-2.5 text-xs text-[#f2f4f7] tabular-nums [color-scheme:dark]"
-                  />
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                    {[
-                      { label: 'Tomorrow', value: addDays(getTodayKey(), 1) },
-                      { label: '+3 days', value: addDays(getTodayKey(), 3) },
-                      { label: '+1 week', value: addDays(getTodayKey(), 7) },
-                      { label: '+2 weeks', value: addDays(getTodayKey(), 14) },
-                      { label: 'No date', value: '' },
-                    ].map((preset) => {
-                      const selected = editUnshelveDate === preset.value;
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => setEditUnshelveDate(preset.value)}
-                          className={`min-h-[32px] px-1 rounded-lg border text-[11px] font-medium transition whitespace-nowrap ${
-                            selected
-                              ? isAcc
-                                ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                                : 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]'
-                              : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <ReturnDatePicker
+                  baseDate={getTodayKey()}
+                  value={editUnshelveDate}
+                  onChange={setEditUnshelveDate}
+                  accent={isAcc ? 'accomplishment' : 'pleasure'}
+                  inputId={`edit-unshelve-date-${item.id}`}
+                  compact
+                />
               )}
             </div>
 
@@ -1274,10 +1231,18 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                 const showRepTag = isAcc && Boolean(item.repeatable);
                 const hasReturnDate =
                   typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate);
+                const todayKey = getTodayKey();
+                const returnDateLabel = hasReturnDate
+                  ? item.unshelveDate === todayKey
+                    ? 'Returns today'
+                    : item.unshelveDate! < todayKey
+                    ? `Due back (${formatShortWeekLabel(item.unshelveDate!)})`
+                    : `Returns ${formatShortWeekLabel(item.unshelveDate!)}`
+                  : '';
                 return (
                   <li
                     key={item.id}
-                    className="rounded-lg bg-[#12161b]/55 border border-white/[0.05] py-1.5 px-2.5 flex items-center justify-between gap-2"
+                    className="rounded-lg bg-[#12161b]/55 border border-white/[0.05] py-1.5 px-2.5 flex items-center justify-between gap-2 min-w-0"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
@@ -1294,30 +1259,30 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                         )}
                       </div>
                       {(showRepTag || hasReturnDate || subCount > 0) && (
-                        <p className="mt-0.5 text-[11px] text-[#6e7b8b] leading-tight flex flex-wrap items-center gap-x-1.5">
+                        <div className="mt-1 text-[11px] text-[#6e7b8b] leading-tight flex flex-wrap items-center gap-1.5">
+                          {hasReturnDate && (
+                            <span
+                              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium leading-none tabular-nums ${
+                                isAcc
+                                  ? 'bg-white/[0.05] border-white/[0.09] text-[#c7d0db]'
+                                  : 'bg-[#85ab8e]/10 border-[#85ab8e]/25 text-[#9bc0a4]'
+                              }`}
+                            >
+                              {returnDateLabel}
+                            </span>
+                          )}
                           {showRepTag && (
                             <span className="inline-flex items-center gap-0.5 text-[#d68563]/85">
                               <Repeat className="w-3 h-3" aria-hidden="true" />
                               <span>Repeatable</span>
                             </span>
                           )}
-                          {showRepTag && (hasReturnDate || subCount > 0) && <span aria-hidden="true">·</span>}
-                          {hasReturnDate && (
-                            <span
-                              className={`tabular-nums ${
-                                isAcc ? 'text-[#8ea9bf]' : 'text-[#85ab8e]'
-                              }`}
-                            >
-                              Returns {formatShortWeekLabel(item.unshelveDate!)}
-                            </span>
-                          )}
-                          {hasReturnDate && subCount > 0 && <span aria-hidden="true">·</span>}
                           {subCount > 0 && (
                             <span>
                               {item.subtasks!.filter((s) => s.completed).length}/{subCount} sub-items
                             </span>
                           )}
-                        </p>
+                        </div>
                       )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
