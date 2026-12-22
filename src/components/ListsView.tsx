@@ -155,6 +155,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   const [quickSubtaskText, setQuickSubtaskText] = useState('');
 
   // Collapsible drawers & tap-based reorder mode
+  const [showRepeatable, setShowRepeatable] = useState(false);
   const [showLater, setShowLater] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
@@ -247,6 +248,9 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           ? combinedSubtasks.map((text) => ({ text, completed: false }))
           : undefined,
     });
+    if (isAcc && newRepeatable) {
+      setShowRepeatable(true);
+    }
     setNewTitle('');
     setNewDifficulty(isAcc ? 3 : 2);
     setNewRepeatable(!isAcc);
@@ -308,6 +312,9 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       unshelveDate: cleanUnshelveDate,
       subtasks: finalSubtasks,
     });
+    if (isAcc && editRepeatable && !editShelved) {
+      setShowRepeatable(true);
+    }
     setEditingId(null);
   };
 
@@ -401,6 +408,9 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                       setEditShelved(false);
                       setEditUnshelveDate('');
                       if (item.shelved) {
+                        if (isAcc && editRepeatable) {
+                          setShowRepeatable(true);
+                        }
                         onSetShelved(item.id, false);
                         setEditingId(null);
                       }
@@ -921,17 +931,19 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   return (
     <section
       aria-label={isAcc ? 'Accomplishment List' : 'Pleasure Menu'}
-      className="rounded-2xl bg-[#192028] border border-white/[0.08] p-3.5 sm:p-4"
+      className="rounded-2xl bg-[#192028] border border-white/[0.08] p-3.5 sm:p-4 w-full max-w-full overflow-x-hidden"
     >
       {/* Section Header */}
-      <div className="flex items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.07]">
+      <div className="flex items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.07] min-w-0">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-[#f2f4f7] leading-tight">
             {isAcc ? 'Accomplishment List' : 'Pleasure Menu'}
           </h2>
           <p className="mt-0.5 text-xs text-[#8492a3] leading-tight">
             {isAcc
-              ? 'Finite tasks first; repeatable routines underneath.'
+              ? repeatableItems.length > 0
+                ? 'Finite tasks first; repeatable routines tucked below.'
+                : 'Finite tasks you can check off as you go.'
               : 'Reusable enjoyable activities.'}
           </p>
         </div>
@@ -1149,42 +1161,66 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               : 'Add low-effort activities that bring calm, curiosity, or enjoyment.'}
           </p>
         </div>
-      ) : isAcc && finiteActiveItems.length > 0 ? (
-        <div className="mt-2.5 space-y-2.5">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5 px-0.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3]">
-                Finite Tasks
-              </p>
-              {finiteActiveItems.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingId(null);
-                    setQuickSubtaskTaskId(null);
-                    setIsReordering((v) => !v);
-                  }}
-                  aria-pressed={effectiveReordering}
-                  className={`min-h-[26px] px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
-                    effectiveReordering
-                      ? 'bg-[#d68563] text-[#12161b] hover:brightness-105'
-                      : 'bg-white/[0.05] text-[#9aa6b5] hover:bg-white/[0.09] hover:text-[#f2f4f7]'
-                  }`}
-                >
-                  {effectiveReordering ? 'Done' : 'Reorder'}
-                </button>
-              )}
+      ) : isAcc ? (
+        <div className="mt-2.5 min-w-0">
+          {finiteActiveItems.length > 0 && (
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-1.5 px-0.5 min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3]">
+                  Finite Tasks
+                </p>
+                {finiteActiveItems.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setQuickSubtaskTaskId(null);
+                      setIsReordering((v) => !v);
+                    }}
+                    aria-pressed={effectiveReordering}
+                    className={`min-h-[26px] px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
+                      effectiveReordering
+                        ? 'bg-[#d68563] text-[#12161b] hover:brightness-105'
+                        : 'bg-white/[0.05] text-[#9aa6b5] hover:bg-white/[0.09] hover:text-[#f2f4f7]'
+                    }`}
+                  >
+                    {effectiveReordering ? 'Done' : 'Reorder'}
+                  </button>
+                )}
+              </div>
+              <ul className="space-y-1.5">
+                {finiteActiveItems.map(renderItemRow)}
+              </ul>
             </div>
-            <ul className="space-y-1.5">
-              {finiteActiveItems.map(renderItemRow)}
-            </ul>
-          </div>
+          )}
           {repeatableItems.length > 0 && (
-            <div className="pt-2.5 border-t border-white/[0.08]">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#8492a3] mb-1.5 px-0.5">
-                Repeatable
-              </p>
-              <ul className="space-y-1.5">{repeatableItems.map(renderItemRow)}</ul>
+            <div
+              className={`min-w-0 ${
+                finiteActiveItems.length > 0 ? 'mt-3 pt-2 border-t border-white/10' : ''
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setShowRepeatable((v) => !v)}
+                aria-expanded={showRepeatable}
+                className="flex items-center justify-between w-full py-2 px-1 min-h-[40px] rounded-lg text-[11px] font-medium uppercase tracking-wider text-[#8492a3] hover:text-[#c7d0db] hover:bg-white/[0.03] transition min-w-0"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                      showRepeatable ? 'rotate-90' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Repeatable ({repeatableItems.length})</span>
+                </span>
+                <span className="text-[11px] font-normal normal-case tracking-normal text-[#6e7b8b] shrink-0 ml-2">
+                  {showRepeatable ? 'Hide' : 'Show'}
+                </span>
+              </button>
+              {showRepeatable && (
+                <ul className="mt-1.5 space-y-1.5">{repeatableItems.map(renderItemRow)}</ul>
+              )}
             </div>
           )}
         </div>
@@ -1265,7 +1301,12 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onSetShelved(item.id, false)}
+                        onClick={() => {
+                          if (isAcc && item.repeatable) {
+                            setShowRepeatable(true);
+                          }
+                          onSetShelved(item.id, false);
+                        }}
                         aria-label={`Restore ${item.title} to active list`}
                         className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-medium active:scale-95 flex items-center gap-1 transition whitespace-nowrap ${
                           isAcc
@@ -1396,7 +1437,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   );
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3.5 w-full max-w-full overflow-x-hidden">
       {/* Toolbar: Mobile Segmented Toggle / Desktop Heading */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div
@@ -1442,7 +1483,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
 
       {/* Desktop 2-column grid / Mobile active panel */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <div className={activeListTab === 'accomplishment' ? 'block' : 'hidden lg:block'}>
+        <div className={`${activeListTab === 'accomplishment' ? 'block' : 'hidden lg:block'} min-w-0`}>
           <CategoryColumn
             category="accomplishment"
             items={tasks}
@@ -1463,7 +1504,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
           />
         </div>
 
-        <div className={activeListTab === 'pleasure' ? 'block' : 'hidden lg:block'}>
+        <div className={`${activeListTab === 'pleasure' ? 'block' : 'hidden lg:block'} min-w-0`}>
           <CategoryColumn
             category="pleasure"
             items={pleasureItems}

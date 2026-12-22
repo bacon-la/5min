@@ -316,9 +316,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const lastWeek = weeks[weeks.length - 2];
 
   return (
-    <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+    <div className="space-y-2.5 sm:space-y-4 w-full max-w-full overflow-x-hidden">
       {/* Stats Top Bar with Weekly Report Entry Point */}
-      <div className="flex items-center justify-between gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2.5 min-w-0">
         <div className="min-w-0">
           <h1 className="text-base sm:text-lg font-bold text-[#f2f4f7] tracking-tight truncate">
             Stats &amp; Trends
@@ -327,77 +327,89 @@ export const StatsView: React.FC<StatsViewProps> = ({
         <button
           type="button"
           onClick={() => setWeeklyReportOpen(true)}
-          className="min-h-[40px] px-3.5 rounded-xl bg-[#192028] border border-white/[0.12] text-xs sm:text-sm font-semibold text-[#f2f4f7] hover:bg-[#212a34] hover:border-white/[0.2] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-3 rounded-xl bg-[#192028] border border-white/[0.12] text-xs sm:text-sm font-semibold text-[#f2f4f7] hover:bg-[#212a34] hover:border-white/[0.2] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <FileText className="w-4 h-4 text-[#7cbce6] shrink-0" aria-hidden="true" />
           <span>Weekly Report</span>
         </button>
       </div>
 
-      {/* Top Weekly Snapshot Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
-          <span className="text-xs font-medium text-[#d68563]">Accomplishment · This Week</span>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
-              {thisWeek.accMinutes} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
-            </span>
-            <span className="text-xs text-[#9aa6b5] tabular-nums">
-              Last wk: {lastWeek.accMinutes}m
-            </span>
+      {/* Compact Top Snapshot: Side-by-Side Weekly Totals + Tight Averages Strip */}
+      <div className="space-y-2 w-full max-w-full">
+        <div className="grid grid-cols-2 gap-2 w-full max-w-full">
+          <div className="rounded-xl sm:rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-2.5 min-w-0 space-y-0.5 leading-tight">
+            <div className="flex items-baseline justify-between gap-1 min-w-0">
+              <span className="text-xs font-medium text-[#d68563] truncate">Accomplishment</span>
+              <span className="text-[10px] text-[#8492a3] whitespace-nowrap shrink-0">This wk</span>
+            </div>
+            <div className="pt-0.5 flex items-baseline justify-between gap-1 min-w-0">
+              <span className="font-mono text-xl sm:text-2xl font-semibold text-[#f2f4f7] tabular-nums leading-tight">
+                {thisWeek.accMinutes}
+                <span className="ml-0.5 text-[11px] font-sans font-normal text-[#9aa6b5]">m</span>
+              </span>
+              <span className="text-[11px] text-[#9aa6b5] tabular-nums whitespace-nowrap shrink-0">
+                Prev {lastWeek.accMinutes}m
+              </span>
+            </div>
+            <p className="text-[11px] text-[#8492a3] tabular-nums leading-tight truncate">
+              {thisWeek.accCheckDays}/7 checkmark days
+            </p>
           </div>
-          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums">
-            {thisWeek.accCheckDays} of 7 checkmark days
-          </p>
+
+          <div className="rounded-xl sm:rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-2.5 min-w-0 space-y-0.5 leading-tight">
+            <div className="flex items-baseline justify-between gap-1 min-w-0">
+              <span className="text-xs font-medium text-[#85ab8e] truncate">Pleasure</span>
+              <span className="text-[10px] text-[#8492a3] whitespace-nowrap shrink-0">This wk</span>
+            </div>
+            <div className="pt-0.5 flex items-baseline justify-between gap-1 min-w-0">
+              <span className="font-mono text-xl sm:text-2xl font-semibold text-[#f2f4f7] tabular-nums leading-tight">
+                {thisWeek.pleMinutes}
+                <span className="ml-0.5 text-[11px] font-sans font-normal text-[#9aa6b5]">m</span>
+              </span>
+              <span className="text-[11px] text-[#9aa6b5] tabular-nums whitespace-nowrap shrink-0">
+                Prev {lastWeek.pleMinutes}m
+              </span>
+            </div>
+            <p className="text-[11px] text-[#8492a3] tabular-nums leading-tight truncate">
+              {thisWeek.pleCheckDays}/7 checkmark days
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
-          <span className="text-xs font-medium text-[#85ab8e]">Pleasure · This Week</span>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
-              {thisWeek.pleMinutes} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
+        <div className="rounded-xl sm:rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-2.5 min-w-0">
+          <div className="flex items-baseline justify-between gap-2 mb-1.5 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5] shrink-0">
+              Averages ({moodRange}d)
             </span>
-            <span className="text-xs text-[#9aa6b5] tabular-nums">
-              Last wk: {lastWeek.pleMinutes}m
+            <span className="text-[11px] text-[#8492a3] tabular-nums truncate">
+              {ratedMoods.length}m · {ratedEnergy.length}e · {loggedSleep.length}s days
             </span>
           </div>
-          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums">
-            {thisWeek.pleCheckDays} of 7 checkmark days
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
-          <span className="text-xs font-medium text-[#9aa6b5]">
-            Averages ({moodRange}d)
-          </span>
-          <div className="mt-2 grid grid-cols-3 gap-2 w-full max-w-full">
+          <div className="grid grid-cols-3 gap-2 w-full max-w-full">
             <div className="min-w-0">
-              <p className="font-mono text-xl xl:text-2xl font-semibold text-[#7cbce6] tabular-nums leading-tight">
+              <p className="font-mono text-xl xl:text-2xl font-semibold text-[#bae6fd] tabular-nums leading-tight">
                 {avgMood ?? '—'}
               </p>
-              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Mood</p>
+              <p className="text-[11px] font-medium text-[#9aa6b5] leading-tight truncate">Mood</p>
             </div>
             <div className="min-w-0">
               <p className="font-mono text-xl xl:text-2xl font-semibold text-[#c4b5fd] tabular-nums leading-tight">
                 {avgEnergy ?? '—'}
               </p>
-              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Energy</p>
+              <p className="text-[11px] font-medium text-[#9aa6b5] leading-tight truncate">Energy</p>
             </div>
             <div className="min-w-0">
               <p className="font-mono text-xl xl:text-2xl font-semibold text-[#7cc8ca] tabular-nums leading-tight">
                 {avgSleep ?? '—'}
               </p>
-              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Sleep</p>
+              <p className="text-[11px] font-medium text-[#9aa6b5] leading-tight truncate">Sleep</p>
             </div>
           </div>
-          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums truncate">
-            {ratedMoods.length}m · {ratedEnergy.length}e · {loggedSleep.length}s days logged
-          </p>
         </div>
       </div>
 
       {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
         {/* Chart A: Week-over-Week Minutes (Accomplishment vs Pleasure) */}
         <section
           aria-label="Weekly Accomplishment versus Pleasure minutes"
