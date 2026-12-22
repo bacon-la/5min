@@ -19,6 +19,7 @@ interface CompleteTaskModalProps {
     afterAction: TaskAfterAction;
     unshelveDate?: string | null;
   }) => void;
+  onMoveWithoutLogging: (taskId: string, laterUntil: string | null) => void;
 }
 
 const MINUTE_PRESETS = [5, 15, 25, 45];
@@ -29,6 +30,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   loggedMinutes,
   onClose,
   onConfirm,
+  onMoveWithoutLogging,
 }) => {
   const [afterAction, setAfterAction] = useState<TaskAfterAction>('done');
   const [minutesText, setMinutesText] = useState('5');
@@ -299,13 +301,27 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
             </div>
 
             {afterAction === 'later' && (
-              <ReturnDatePicker
-                baseDate={isValidDate ? date : todayKey}
-                value={unshelveDate}
-                onChange={setUnshelveDate}
-                accent="accomplishment"
-                inputId="complete-unshelve-date"
-              />
+              <>
+                <ReturnDatePicker
+                  baseDate={isValidDate ? date : todayKey}
+                  value={unshelveDate}
+                  onChange={setUnshelveDate}
+                  accent="accomplishment"
+                  inputId="complete-unshelve-date"
+                />
+                <div className="mt-1.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMoveWithoutLogging(task.id, hasValidUnshelveDate ? unshelveDate : null);
+                      onClose();
+                    }}
+                    className="py-1 px-1 text-xs font-medium text-[#9aa6b5] hover:text-[#e6a082] underline underline-offset-2 decoration-white/25 hover:decoration-[#e6a082]/60 transition"
+                  >
+                    Move without logging time
+                  </button>
+                </div>
+              </>
             )}
           </div>
 

@@ -6,6 +6,7 @@ import { CalendarView } from './components/CalendarView';
 import { CompleteTaskModal, TaskAfterAction } from './components/CompleteTaskModal';
 import { ListsView } from './components/ListsView';
 import { ManualLogModal, ManualLogPreset } from './components/ManualLogModal';
+import { MoveToLaterModal } from './components/MoveToLaterModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsView } from './components/StatsView';
@@ -13,6 +14,12 @@ import { TimerOverlay } from './components/TimerOverlay';
 import { useAppStore } from './hooks/useAppStore';
 import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
 import { formatReadableDate, formatShortWeekLabel, getTodayKey } from './utils/dates';
+import {
+  backupJsonToGoogleDrive,
+  hasDriveLinked,
+  requestDriveAccessToken,
+  setLastDriveBackupAt,
+} from './utils/googleDrive';
 
 const ACTIVE_LIST_TAB_KEY = 'fivemin_active_list_tab';
 
@@ -35,6 +42,7 @@ export default function App() {
     updateListItem,
     setTaskCompleted,
     setTaskShelved,
+    moveTaskToLater,
     setPleasureShelved,
     moveFiniteTask,
     movePleasureItem,
@@ -59,6 +67,7 @@ export default function App() {
     markBackupCompleted,
     exportJson,
     importJson,
+    clearCompletedTasks,
     resurfacedNotice,
     checkDueLaterItems,
   } = useAppStore();
@@ -75,7 +84,11 @@ export default function App() {
   const [manualLogOpen, setManualLogOpen] = useState(false);
   const [manualLogPreset, setManualLogPreset] = useState<ManualLogPreset | null>(null);
   const [completingTask, setCompletingTask] = useState<ListItem | null>(null);
+  const [deferringTask, setDeferringTask] = useState<ListItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [bannerDismissedAtCount, setBannerDismissedAtCount] = useState<number | null>(null);
+  const [bannerDriveBusy, setBannerDriveBusy] = useState(false);
+  const [bannerDriveError, setBannerDriveError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -223,6 +236,34 @@ export default function App() {
     }
   };
 
+  const handleMoveTaskToLater = (taskId: string, laterUntil: string | null) => {
+    const moved = moveTaskToLater(taskId, laterUntil);
+    if (!moved) return;
+    setToast(
+      moved.laterUntil
+        ? `Moved ${moved.title} to Later until ${formatShortWeekLabel(moved.laterUntil)}`
+        : `Moved ${moved.title} to Later`
+    );
+  };
+
+  const handleUpdateListItem: typeof updateListItem = (category, id, updates) => {
+    const prevTask =
+      category === 'accomplishment' ? data.tasks.find((t) => t.id === id) : undefined;
+    updateListItem(category, id, updates);
+    if (category === 'accomplishment' && prevTask && !prevTask.shelved && updates.shelved === true) {
+      const nextTitle = updates.title?.trim() || prevTask.title;
+      const cleanDate =
+        typeof updates.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(updates.unshelveDate)
+          ? updates.unshelveDate
+          : null;
+      setToast(
+        cleanDate
+          ? `Moved ${nextTitle} to Later until ${formatShortWeekLabel(cleanDate)}`
+          : `Moved ${nextTitle} to Later`
+      );
+    }
+  };
+
   const handleConfirmCompleteTask = (input: {
     task: ListItem;
     minutes: number;
@@ -232,13 +273,8 @@ export default function App() {
     unshelveDate?: string | null;
   }) => {
     if (input.afterAction === 'later' && input.minutes === 0) {
-      setTaskShelved(input.task.id, true, input.unshelveDate ?? null);
+      handleMoveTaskToLater(input.task.id, input.unshelveDate ?? null);
       setCompletingTask(null);
-      setToast(
-        input.unshelveDate
-          ? `${input.task.title} · Later until ${formatShortWeekLabel(input.unshelveDate)}`
-          : `${input.task.title} · Moved to Later`
-      );
       return;
     }
 
@@ -260,8 +296,52 @@ export default function App() {
 
   const handleDownloadBackup = () => {
     const filename = exportJson();
+    setBannerDismissedAtCount(null);
+    setBannerDriveError(null);
     setToast(`Backup saved as ${filename}`);
   };
+
+  const handleBannerDriveBackup = () => {
+    if (bannerDriveBusy) return;
+    setBannerDriveError(null);
+    setBannerDriveBusy(true);
+
+    // Trigger GIS token request synchronously inside click handler for mobile PWA compatibility
+    requestDriveAccessToken()
+      .then(async (accessToken) => {
+        const exportedAt = new Date().toISOString();
+        const jsonString = buildBackupJson(exportedAt, 'drive');
+        await backupJsonToGoogleDrive(accessToken, jsonString);
+        setLastDriveBackupAt(exportedAt);
+        markBackupCompleted(exportedAt, 'drive');
+        setBannerDismissedAtCount(null);
+        setToast('Google Drive backup updated');
+      })
+      .catch((err) => {
+        setBannerDriveError(
+          err instanceof Error ? err.message : 'Google Drive backup failed. Please try again.'
+        );
+      })
+      .finally(() => {
+        setBannerDriveBusy(false);
+      });
+  };
+
+  const handleClearCompletedTasks = () => {
+    const removed = clearCompletedTasks();
+    if (removed > 0) {
+      setToast(
+        removed === 1
+          ? 'Cleared 1 completed task (logs intact)'
+          : `Cleared ${removed} completed tasks (logs intact)`
+      );
+    }
+    return removed;
+  };
+
+  const showBackupBanner =
+    backupStatus.needsBackup &&
+    (bannerDismissedAtCount === null || backupStatus.logsSinceExport > bannerDismissedAtCount);
 
   return (
     <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col">
@@ -343,13 +423,24 @@ export default function App() {
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28 lg:pb-12">
         <OfflineIndicator />
 
-        {backupStatus.needsBackup && (
+        {showBackupBanner && (
           <BackupBanner
             logsSinceExport={backupStatus.logsSinceExport}
             daysSinceExport={backupStatus.daysSinceExport}
             dueByCount={backupStatus.dueByCount}
             dueByDays={backupStatus.dueByDays}
+            lastLocalBackupAt={backupStatus.lastLocalBackupAt}
+            lastDriveBackupAt={backupStatus.lastDriveBackupAt}
+            driveLinked={hasDriveLinked()}
+            driveUpdating={bannerDriveBusy}
+            driveError={bannerDriveError}
+            onUpdateDrive={handleBannerDriveBackup}
+            onLinkDrive={() => {
+              setBannerDriveError(null);
+              setActiveTab('backup');
+            }}
             onDownloadNow={handleDownloadBackup}
+            onDismiss={() => setBannerDismissedAtCount(backupStatus.logsSinceExport)}
           />
         )}
 
@@ -383,7 +474,7 @@ export default function App() {
             itemLoggedMinutes={itemLoggedMinutes}
             pleasureItemStats={pleasureItemStats}
             onAddItem={addListItem}
-            onUpdateItem={updateListItem}
+            onUpdateItem={handleUpdateListItem}
             onSetTaskCompleted={setTaskCompleted}
             onSetTaskShelved={setTaskShelved}
             onSetPleasureShelved={setPleasureShelved}
@@ -392,6 +483,7 @@ export default function App() {
             onToggleSubtask={toggleSubtask}
             onAddSubtask={addSubtask}
             onRequestCompleteTask={(task) => setCompletingTask(task)}
+            onRequestMoveToLater={(task) => setDeferringTask(task)}
             onDeleteItem={deleteListItem}
             onStartTimer={startTimer}
             onOpenManualLog={(preset) => openManualLog({ ...preset, date: getTodayKey() })}
@@ -417,6 +509,8 @@ export default function App() {
             onExportJson={handleDownloadBackup}
             onImportJson={importJson}
             onUpdateSettings={updateSettings}
+            onClearCompletedTasks={handleClearCompletedTasks}
+            onDriveUpdatedToast={() => setToast('Google Drive backup updated')}
           />
         )}
       </main>
@@ -459,6 +553,7 @@ export default function App() {
         onClose={() => setManualLogOpen(false)}
         onSaveLog={handleSaveLog}
         onStartTimerInstead={startTimer}
+        onMoveTaskToLaterWithoutLogging={handleMoveTaskToLater}
       />
 
       {/* Finite Task Completion / Move to Later Modal */}
@@ -468,6 +563,15 @@ export default function App() {
         loggedMinutes={completingTask ? itemLoggedMinutes[completingTask.id] ?? 0 : 0}
         onClose={() => setCompletingTask(null)}
         onConfirm={handleConfirmCompleteTask}
+        onMoveWithoutLogging={handleMoveTaskToLater}
+      />
+
+      {/* Quick No-Log Move to Later Modal */}
+      <MoveToLaterModal
+        open={Boolean(deferringTask)}
+        task={deferringTask}
+        onClose={() => setDeferringTask(null)}
+        onConfirm={handleMoveTaskToLater}
       />
 
       {/* Active Built-In 5-Minute Timer Overlay */}

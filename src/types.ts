@@ -51,14 +51,19 @@ export interface ActivityLog {
   createdAt: string;
 }
 
+export type CompletedAutoDeleteSetting = '30' | '60' | '90' | '14' | '7' | 'off';
+
 export interface BackupMeta {
   lastExportAt: string | null;
+  lastLocalBackupAt?: string | null;
+  lastDriveBackupAt?: string | null;
   logsSinceExport: number;
 }
 
 export interface AppSettings {
   showMoodOnCalendar: boolean;
   timerSoundEnabled: boolean;
+  completedAutoDelete: CompletedAutoDeleteSetting;
 }
 
 export interface AppData {

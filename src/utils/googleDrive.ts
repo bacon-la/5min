@@ -5,6 +5,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const BACKUP_FILENAME = 'fivemin-backup.json';
 const DRIVE_FILE_ID_STORAGE_KEY = 'fivemin_drive_file_id';
 const LAST_DRIVE_BACKUP_STORAGE_KEY = 'fivemin_last_drive_backup';
+const LAST_LOCAL_BACKUP_STORAGE_KEY = 'fivemin_last_local_backup';
 const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_ENDPOINT = 'https://www.googleapis.com/upload/drive/v3/files';
 const SAFE_DRIVE_ID_PATTERN = /^[a-zA-Z0-9_-]{8,128}$/;
@@ -106,6 +107,8 @@ export function setSavedDriveFileId(fileId: string | null): void {
   }
 }
 
+export type DriveConnectionStatus = 'connected' | 'expired' | 'not_linked';
+
 export function getLastDriveBackupAt(): string | null {
   try {
     const raw = localStorage.getItem(LAST_DRIVE_BACKUP_STORAGE_KEY);
@@ -115,12 +118,57 @@ export function getLastDriveBackupAt(): string | null {
   }
 }
 
-export function setLastDriveBackupAt(isoTimestamp: string): void {
+export function setLastDriveBackupAt(isoTimestamp: string | null): void {
   try {
-    localStorage.setItem(LAST_DRIVE_BACKUP_STORAGE_KEY, isoTimestamp);
+    if (isoTimestamp) {
+      localStorage.setItem(LAST_DRIVE_BACKUP_STORAGE_KEY, isoTimestamp);
+    } else {
+      localStorage.removeItem(LAST_DRIVE_BACKUP_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage errors
   }
+}
+
+export function getLastLocalBackupAt(): string | null {
+  try {
+    const raw = localStorage.getItem(LAST_LOCAL_BACKUP_STORAGE_KEY);
+    return raw && !Number.isNaN(Date.parse(raw)) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastLocalBackupAt(isoTimestamp: string | null): void {
+  try {
+    if (isoTimestamp) {
+      localStorage.setItem(LAST_LOCAL_BACKUP_STORAGE_KEY, isoTimestamp);
+    } else {
+      localStorage.removeItem(LAST_LOCAL_BACKUP_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasDriveLinked(): boolean {
+  if (!isGoogleDriveConfigured()) return false;
+  return Boolean(
+    getCachedDriveAccessToken() || getSavedDriveFileId() || getLastDriveBackupAt()
+  );
+}
+
+export function getDriveConnectionStatus(): DriveConnectionStatus {
+  if (!isGoogleDriveConfigured()) return 'not_linked';
+  if (getCachedDriveAccessToken()) return 'connected';
+  if (getSavedDriveFileId() || getLastDriveBackupAt()) return 'expired';
+  return 'not_linked';
+}
+
+export function disconnectGoogleDrive(): void {
+  clearCachedDriveAccessToken();
+  setSavedDriveFileId(null);
+  setLastDriveBackupAt(null);
 }
 
 function mapGisError(code?: string, description?: string): string {

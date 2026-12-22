@@ -62,6 +62,7 @@ interface ListsViewProps {
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
   onAddSubtask: (taskId: string, text: string) => void;
   onRequestCompleteTask: (task: ListItem) => void;
+  onRequestMoveToLater: (task: ListItem) => void;
   onDeleteItem: (category: Category, id: string) => void;
   onStartTimer: (input: {
     category: Category;
@@ -106,6 +107,7 @@ interface CategoryColumnProps {
   onToggleSubtask: ListsViewProps['onToggleSubtask'];
   onAddSubtask: ListsViewProps['onAddSubtask'];
   onRequestCompleteTask: ListsViewProps['onRequestCompleteTask'];
+  onRequestMoveToLater: ListsViewProps['onRequestMoveToLater'];
   onDeleteItem: ListsViewProps['onDeleteItem'];
   onStartTimer: ListsViewProps['onStartTimer'];
   onOpenManualLog: ListsViewProps['onOpenManualLog'];
@@ -125,6 +127,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
   onToggleSubtask,
   onAddSubtask,
   onRequestCompleteTask,
+  onRequestMoveToLater,
   onDeleteItem,
   onStartTimer,
   onOpenManualLog,
@@ -377,69 +380,113 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               className="w-full min-h-[42px] rounded-xl bg-[#192028] border border-white/[0.12] px-3 text-sm text-[#f2f4f7]"
             />
 
-            {/* Priority reorder (finite Accomplishment only) & Move to Later controls (Accomplishment & Pleasure) */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {isAcc && !editRepeatable && !editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
-                  <>
+            {/* Priority reorder & Status / Bucket control (Accomplishment & Pleasure) */}
+            <div className="space-y-2.5 min-w-0">
+              {isAcc && !editRepeatable ? (
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-xs font-medium text-[#9aa6b5]">List bucket</span>
+                    {!editShelved && finiteIndex !== -1 && finiteActiveItems.length > 1 && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={finiteIndex <= 0}
+                          onClick={() => onMoveFiniteTask(item.id, 'up')}
+                          className="min-h-[30px] px-2 rounded-lg bg-[#192028] border border-white/[0.08] text-[11px] font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                        >
+                          <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                          <span>Up</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={finiteIndex >= finiteActiveItems.length - 1}
+                          onClick={() => onMoveFiniteTask(item.id, 'down')}
+                          className="min-h-[30px] px-2 rounded-lg bg-[#192028] border border-white/[0.08] text-[11px] font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                        >
+                          <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                          <span>Down</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#192028] border border-white/[0.08]"
+                    role="radiogroup"
+                    aria-label="Task bucket"
+                  >
                     <button
                       type="button"
-                      disabled={finiteIndex <= 0}
-                      onClick={() => onMoveFiniteTask(item.id, 'up')}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                      role="radio"
+                      aria-checked={!editShelved}
+                      onClick={() => {
+                        setEditShelved(false);
+                        setEditUnshelveDate('');
+                      }}
+                      className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                        !editShelved
+                          ? 'bg-[#d68563] text-[#12161b]'
+                          : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
+                      }`}
                     >
-                      <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Move Up</span>
+                      Active
                     </button>
                     <button
                       type="button"
-                      disabled={finiteIndex >= finiteActiveItems.length - 1}
-                      onClick={() => onMoveFiniteTask(item.id, 'down')}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#d9e0e8] hover:bg-[#212a34] disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition"
+                      role="radio"
+                      aria-checked={editShelved}
+                      onClick={() => setEditShelved(true)}
+                      className={`min-h-[36px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                        editShelved
+                          ? 'bg-[#d68563] text-[#12161b]'
+                          : 'text-[#9aa6b5] hover:text-[#f2f4f7] hover:bg-white/[0.04]'
+                      }`}
                     >
-                      <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Move Down</span>
+                      <Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Later</span>
                     </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (editShelved) {
-                      setEditShelved(false);
-                      setEditUnshelveDate('');
-                      if (item.shelved) {
-                        if (isAcc && editRepeatable) {
-                          setShowRepeatable(true);
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editShelved) {
+                        setEditShelved(false);
+                        setEditUnshelveDate('');
+                        if (item.shelved) {
+                          if (isAcc && editRepeatable) {
+                            setShowRepeatable(true);
+                          }
+                          onSetShelved(item.id, false);
+                          setEditingId(null);
                         }
-                        onSetShelved(item.id, false);
-                        setEditingId(null);
+                      } else {
+                        setEditShelved(true);
                       }
-                    } else {
-                      setEditShelved(true);
-                    }
-                  }}
-                  className={`ml-auto min-h-[36px] px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
-                    editShelved
-                      ? isAcc
-                        ? 'bg-[#d68563]/16 border-[#d68563]/45 text-[#e6a082] hover:bg-[#d68563]/25'
-                        : 'bg-[#85ab8e]/16 border-[#85ab8e]/45 text-[#a5c7ad] hover:bg-[#85ab8e]/25'
-                      : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                  }`}
-                >
-                  {editShelved ? (
-                    <>
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Restore to Active</span>
-                    </>
-                  ) : (
-                    <>
-                      <Archive className="w-3.5 h-3.5 text-[#9aa6b5]" aria-hidden="true" />
-                      <span>Move to Later</span>
-                    </>
-                  )}
-                </button>
-              </div>
+                    }}
+                    className={`ml-auto min-h-[36px] px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
+                      editShelved
+                        ? isAcc
+                          ? 'bg-[#d68563]/16 border-[#d68563]/45 text-[#e6a082] hover:bg-[#d68563]/25'
+                          : 'bg-[#85ab8e]/16 border-[#85ab8e]/45 text-[#a5c7ad] hover:bg-[#85ab8e]/25'
+                        : 'bg-[#192028] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
+                    }`}
+                  >
+                    {editShelved ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Restore to Active</span>
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="w-3.5 h-3.5 text-[#9aa6b5]" aria-hidden="true" />
+                        <span>Move to Later</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
 
               {/* Optional Return Date editor when item is in Later */}
               {editShelved && (
@@ -704,7 +751,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               )}
             </div>
 
-            <div className="mt-0.5 text-xs leading-tight text-[#8492a3] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <div className="mt-0.5 text-xs leading-tight text-[#8492a3] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
               {isAcc && item.repeatable && (
                 <>
                   <span className="inline-flex items-center gap-0.5 text-[#d68563]">
@@ -732,6 +779,18 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                     className="text-xs leading-tight text-[#738294] hover:text-[#c7d0db] transition"
                   >
                     + Sub-item
+                  </button>
+                </>
+              )}
+              {isFiniteTask && !item.shelved && !item.completed && !showReorderControls && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => onRequestMoveToLater(item)}
+                    className="text-xs leading-tight text-[#738294] hover:text-[#c7d0db] transition"
+                  >
+                    Later
                   </button>
                 </>
               )}
@@ -1410,6 +1469,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
   onToggleSubtask,
   onAddSubtask,
   onRequestCompleteTask,
+  onRequestMoveToLater,
   onDeleteItem,
   onStartTimer,
   onOpenManualLog,
@@ -1485,6 +1545,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}
             onRequestCompleteTask={onRequestCompleteTask}
+            onRequestMoveToLater={onRequestMoveToLater}
             onDeleteItem={onDeleteItem}
             onStartTimer={onStartTimer}
             onOpenManualLog={onOpenManualLog}
@@ -1506,6 +1567,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
             onToggleSubtask={onToggleSubtask}
             onAddSubtask={onAddSubtask}
             onRequestCompleteTask={onRequestCompleteTask}
+            onRequestMoveToLater={onRequestMoveToLater}
             onDeleteItem={onDeleteItem}
             onStartTimer={onStartTimer}
             onOpenManualLog={onOpenManualLog}

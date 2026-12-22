@@ -45,6 +45,7 @@ interface ManualLogModalProps {
     difficulty: Difficulty;
     sourceItemId?: string;
   }) => void;
+  onMoveTaskToLaterWithoutLogging?: (taskId: string, laterUntil: string | null) => void;
 }
 
 const PRESET_MINUTES = [5, 15, 25, 45];
@@ -59,6 +60,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   onClose,
   onSaveLog,
   onStartTimerInstead,
+  onMoveTaskToLaterWithoutLogging,
 }) => {
   const [category, setCategory] = useState<Category>('accomplishment');
   const [selectedItemId, setSelectedItemId] = useState<string>(ONE_OFF_VALUE);
@@ -627,13 +629,32 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
               </div>
 
               {effectiveTaskAction === 'later' && (
-                <ReturnDatePicker
-                  baseDate={isValidDate ? date : todayKey}
-                  value={unshelveDate}
-                  onChange={setUnshelveDate}
-                  accent={isAcc ? 'accomplishment' : 'pleasure'}
-                  inputId="session-unshelve-date"
-                />
+                <>
+                  <ReturnDatePicker
+                    baseDate={isValidDate ? date : todayKey}
+                    value={unshelveDate}
+                    onChange={setUnshelveDate}
+                    accent={isAcc ? 'accomplishment' : 'pleasure'}
+                    inputId="session-unshelve-date"
+                  />
+                  {isAcc && selectedItem && !preset?.fromTimer && onMoveTaskToLaterWithoutLogging && (
+                    <div className="mt-1.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMoveTaskToLaterWithoutLogging(
+                            selectedItem.id,
+                            hasValidUnshelveDate ? unshelveDate : null
+                          );
+                          onClose();
+                        }}
+                        className="py-1 px-1 text-xs font-medium text-[#9aa6b5] hover:text-[#e6a082] underline underline-offset-2 decoration-white/25 hover:decoration-[#e6a082]/60 transition"
+                      >
+                        Move without logging time
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
 
               {effectiveTaskAction === 'done' && (

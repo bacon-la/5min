@@ -140,6 +140,23 @@ export function formatRelativeLocalDate(dateKey: string): string {
 }
 
 /**
+ * Formats an ISO timestamp into a compact relative label in local time
+ * (e.g., "Just now", "12m ago", "3h ago", "Yesterday", "4d ago", or "Dec 12").
+ */
+export function formatRelativeTimestamp(iso: string | null | undefined, fallback = 'Never'): string {
+  if (!iso) return fallback;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return fallback;
+  const diffMs = Date.now() - date.getTime();
+  if (diffMs < 60_000) return 'Just now';
+  if (diffMs < 60 * 60_000) return `${Math.floor(diffMs / 60_000)}m ago`;
+  if (diffMs < 24 * 60 * 60_000 && toDateKey(date) === getTodayKey()) {
+    return `${Math.floor(diffMs / (60 * 60_000))}h ago`;
+  }
+  return formatRelativeLocalDate(toDateKey(date));
+}
+
+/**
  * Formats cumulative logged minutes as "Xm logged" under 60m, or "Xh Ym logged" at 60m+.
  */
 export function formatLoggedDuration(totalMinutes: number): string {

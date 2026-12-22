@@ -4,6 +4,7 @@ import {
   ActivityLog,
   AppData,
   Category,
+  CompletedAutoDeleteSetting,
   Difficulty,
   EnergyScore,
   FIVE_MINUTE_THRESHOLD,
@@ -11,7 +12,13 @@ import {
   MoodScore,
   SubtaskItem,
 } from '../types';
-import { daysBetweenIsoAndNow, getLogStartDate, getTodayKey } from '../utils/dates';
+import { addDays, daysBetweenIsoAndNow, getLogStartDate, getTodayKey, toDateKey } from '../utils/dates';
+import {
+  getLastDriveBackupAt,
+  getLastLocalBackupAt,
+  setLastDriveBackupAt,
+  setLastLocalBackupAt,
+} from '../utils/googleDrive';
 
 const STORAGE_KEY = 'fivemin_ba_data_v1';
 const TIMER_STORAGE_KEY = 'fivemin_ba_active_timer_v1';
@@ -81,13 +88,114 @@ function createInitialData(): AppData {
     vraylarTaken: {},
     backup: {
       lastExportAt: null,
+      lastLocalBackupAt: null,
+      lastDriveBackupAt: null,
       logsSinceExport: 0,
     },
     settings: {
       showMoodOnCalendar: true,
       timerSoundEnabled: true,
+      completedAutoDelete: '30',
     },
   };
+}
+
+const VALID_COMPLETED_AUTO_DELETE = new Set<CompletedAutoDeleteSetting>([
+  '30',
+  '60',
+  '90',
+  '14',
+  '7',
+  'off',
+]);
+
+function sanitizeCompletedAutoDelete(val: unknown): CompletedAutoDeleteSetting {
+  if (typeof val === 'string' && VALID_COMPLETED_AUTO_DELETE.has(val as CompletedAutoDeleteSetting)) {
+    return val as CompletedAutoDeleteSetting;
+  }
+  return '30';
+}
+
+function extractLocalDateKey(value: string | undefined): string | null {
+  if (!value || typeof value !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return toDateKey(parsed);
+}
+
+/**
+ * Ensures every logged session stores its own standalone snapshot of title & difficulty
+ * so deleting completed tasks never breaks Calendar, Stats, or Weekly Report.
+ */
+function snapshotLogsFromItems(
+  logs: ActivityLog[],
+  tasks: ListItem[],
+  pleasureItems: ListItem[]
+): { logs: ActivityLog[]; changed: boolean } {
+  const itemById = new Map<string, ListItem>();
+  for (const t of tasks) itemById.set(t.id, t);
+  for (const p of pleasureItems) itemById.set(p.id, p);
+
+  let changed = false;
+  const nextLogs = logs.map((log) => {
+    const linked = log.sourceItemId ? itemById.get(log.sourceItemId) : undefined;
+    const hasTitle = typeof log.title === 'string' && log.title.trim().length > 0;
+    const hasDifficulty =
+      typeof log.difficulty === 'number' && log.difficulty >= 1 && log.difficulty <= 5;
+    if (hasTitle && hasDifficulty) return log;
+
+    changed = true;
+    return {
+      ...log,
+      title: hasTitle
+        ? log.title
+        : linked?.title || (log.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure'),
+      difficulty: hasDifficulty ? log.difficulty : linked?.difficulty ?? (log.category === 'pleasure' ? 2 : 3),
+    };
+  });
+
+  return { logs: changed ? nextLogs : logs, changed };
+}
+
+/**
+ * Strictly local-date auto-delete for Completed Tasks ONLY.
+ * - Never touches FINITE TASKS, REPEATABLE, Later, or Pleasure items.
+ * - Backfills missing completedAt on pre-existing completed tasks to todayLocal
+ *   so they get a fresh countdown instead of disappearing unexpectedly.
+ */
+function applyCompletedTasksAutoDelete(
+  tasks: ListItem[],
+  setting: CompletedAutoDeleteSetting,
+  todayKey: string
+): { tasks: ListItem[]; changed: boolean } {
+  const cutoffKey = setting !== 'off' ? addDays(todayKey, -Number(setting)) : null;
+  let changed = false;
+  const nextTasks: ListItem[] = [];
+
+  for (const t of tasks) {
+    if (!t.completed || t.repeatable) {
+      nextTasks.push(t);
+      continue;
+    }
+
+    const existingDateKey = extractLocalDateKey(t.completedAt);
+    if (!existingDateKey) {
+      // Pre-existing completed task missing completedAt -> initialize to todayLocal
+      changed = true;
+      nextTasks.push({ ...t, completedAt: todayKey });
+      continue;
+    }
+
+    if (cutoffKey && existingDateKey <= cutoffKey) {
+      changed = true;
+      continue;
+    }
+
+    nextTasks.push(t);
+  }
+
+  return { tasks: changed ? nextTasks : tasks, changed };
 }
 
 function clamp1To5(val: unknown, fallback: 1 | 2 | 3 | 4 | 5 = 3): 1 | 2 | 3 | 4 | 5 {
@@ -292,18 +400,34 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     ? obj.settings
     : {}) as Record<string, unknown>;
 
+  const tasks = sanitizeList(obj.tasks, 'task', false);
+  const pleasureItems = sanitizeList(obj.pleasureItems, 'fun', true, true);
+  const sanitizedLogs = snapshotLogsFromItems(sanitizeLogs(obj.logs), tasks, pleasureItems).logs;
+
+  const lastExportAt = typeof backupRaw.lastExportAt === 'string' ? backupRaw.lastExportAt : null;
+  const lastDriveBackupAt =
+    typeof backupRaw.lastDriveBackupAt === 'string'
+      ? backupRaw.lastDriveBackupAt
+      : getLastDriveBackupAt();
+  const lastLocalBackupAt =
+    typeof backupRaw.lastLocalBackupAt === 'string'
+      ? backupRaw.lastLocalBackupAt
+      : getLastLocalBackupAt() ?? (lastExportAt && lastExportAt !== lastDriveBackupAt ? lastExportAt : null);
+
   return {
     version: 1,
-    tasks: sanitizeList(obj.tasks, 'task', false),
-    pleasureItems: sanitizeList(obj.pleasureItems, 'fun', true, true),
-    logs: sanitizeLogs(obj.logs),
+    tasks,
+    pleasureItems,
+    logs: sanitizedLogs,
     moods: sanitizeScoreMap<MoodScore>(obj.moods),
     energy: sanitizeScoreMap<EnergyScore>(obj.energy),
     sleepHours: sanitizeSleepHours(obj.sleepHours),
     dailyNote: sanitizeDailyNotes(obj.dailyNote ?? obj.dailyNotes),
     vraylarTaken: sanitizeBooleanMap(obj.vraylarTaken),
     backup: {
-      lastExportAt: typeof backupRaw.lastExportAt === 'string' ? backupRaw.lastExportAt : null,
+      lastExportAt,
+      lastLocalBackupAt,
+      lastDriveBackupAt,
       logsSinceExport: Math.max(0, Math.round(Number(backupRaw.logsSinceExport) || 0)),
     },
     settings: {
@@ -311,6 +435,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
         typeof settingsRaw.showMoodOnCalendar === 'boolean' ? settingsRaw.showMoodOnCalendar : true,
       timerSoundEnabled:
         typeof settingsRaw.timerSoundEnabled === 'boolean' ? settingsRaw.timerSoundEnabled : true,
+      completedAutoDelete: sanitizeCompletedAutoDelete(settingsRaw.completedAutoDelete),
     },
   };
 }
@@ -446,17 +571,25 @@ function loadInitialState(): { data: AppData; initialReturnedTitles: string[] } 
     const cleaned = sanitizeImportedData(parsed);
     if (!cleaned) return { data: createInitialData(), initialReturnedTitles: [] };
     const todayKey = getTodayKey();
+    const snapLogs = snapshotLogsFromItems(cleaned.logs, cleaned.tasks, cleaned.pleasureItems);
     const unshelvedTasks = applyAutoUnshelve(cleaned.tasks, todayKey);
+    const prunedTasks = applyCompletedTasksAutoDelete(
+      unshelvedTasks.tasks,
+      cleaned.settings.completedAutoDelete,
+      todayKey
+    );
     const unshelvedPleasure = applyAutoUnshelvePleasure(cleaned.pleasureItems, todayKey);
+    const anyChanged =
+      snapLogs.changed || unshelvedTasks.changed || prunedTasks.changed || unshelvedPleasure.changed;
     return {
-      data:
-        unshelvedTasks.changed || unshelvedPleasure.changed
-          ? {
-              ...cleaned,
-              tasks: unshelvedTasks.tasks,
-              pleasureItems: unshelvedPleasure.pleasureItems,
-            }
-          : cleaned,
+      data: anyChanged
+        ? {
+            ...cleaned,
+            logs: snapLogs.logs,
+            tasks: prunedTasks.tasks,
+            pleasureItems: unshelvedPleasure.pleasureItems,
+          }
+        : cleaned,
       initialReturnedTitles: unshelvedTasks.returnedTitles,
     };
   } catch {
@@ -543,13 +676,22 @@ export function useAppStore() {
   const checkDueLaterItems = useCallback(() => {
     const todayKey = getTodayKey();
     const current = dataRef.current;
+    const snapLogs = snapshotLogsFromItems(current.logs, current.tasks, current.pleasureItems);
     const taskResult = applyAutoUnshelve(current.tasks, todayKey);
+    const prunedTasks = applyCompletedTasksAutoDelete(
+      taskResult.tasks,
+      current.settings.completedAutoDelete,
+      todayKey
+    );
     const pleasureResult = applyAutoUnshelvePleasure(current.pleasureItems, todayKey);
-    if (!taskResult.changed && !pleasureResult.changed) return;
+    if (!snapLogs.changed && !taskResult.changed && !prunedTasks.changed && !pleasureResult.changed) {
+      return;
+    }
 
     const nextData: AppData = {
       ...current,
-      tasks: taskResult.tasks,
+      logs: snapLogs.logs,
+      tasks: prunedTasks.tasks,
       pleasureItems: pleasureResult.pleasureItems,
     };
     dataRef.current = nextData;
@@ -716,12 +858,22 @@ export function useAppStore() {
     return stats;
   }, [data.logs, data.pleasureItems]);
 
-  // Backup urgency calculation: 3+ new logs OR 3+ days since last JSON export
+  // Backup urgency calculation: 3+ new logs OR 3+ days since last backup (local or Drive)
   const backupStatus = useMemo(() => {
     const { lastExportAt, logsSinceExport } = data.backup;
+    const lastLocalBackupAt =
+      data.backup.lastLocalBackupAt ??
+      getLastLocalBackupAt() ??
+      (lastExportAt && lastExportAt !== data.backup.lastDriveBackupAt ? lastExportAt : null);
+    const lastDriveBackupAt = data.backup.lastDriveBackupAt ?? getLastDriveBackupAt();
+    const latestBackupAt =
+      [lastExportAt, lastLocalBackupAt, lastDriveBackupAt]
+        .filter((v): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)))
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
     let daysSinceExport: number | null = null;
-    if (lastExportAt) {
-      daysSinceExport = daysBetweenIsoAndNow(lastExportAt);
+    if (latestBackupAt) {
+      daysSinceExport = daysBetweenIsoAndNow(latestBackupAt);
     } else if (data.logs.length > 0) {
       const oldestLog = data.logs.reduce((oldest, curr) =>
         curr.createdAt < oldest.createdAt ? curr : oldest
@@ -734,7 +886,9 @@ export function useAppStore() {
     const needsBackup = dueByCount || dueByDays;
 
     return {
-      lastExportAt,
+      lastExportAt: latestBackupAt,
+      lastLocalBackupAt,
+      lastDriveBackupAt,
       logsSinceExport,
       daysSinceExport,
       dueByCount,
@@ -941,19 +1095,46 @@ export function useAppStore() {
   );
 
   const setTaskCompleted = useCallback((id: string, completed: boolean) => {
-    setData((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) => {
+    const todayKey = getTodayKey();
+    setData((prev) => {
+      const snapLogs = snapshotLogsFromItems(prev.logs, prev.tasks, prev.pleasureItems);
+      const updatedTasks = prev.tasks.map((t) => {
         if (t.id !== id || t.repeatable) return t;
         return {
           ...t,
           completed,
           shelved: false,
           unshelveDate: null,
-          completedAt: completed ? new Date().toISOString() : undefined,
+          completedAt: completed ? todayKey : undefined,
         };
-      }),
-    }));
+      });
+      const prunedTasks = applyCompletedTasksAutoDelete(
+        updatedTasks,
+        prev.settings.completedAutoDelete,
+        todayKey
+      );
+      return {
+        ...prev,
+        logs: snapLogs.logs,
+        tasks: prunedTasks.tasks,
+      };
+    });
+  }, []);
+
+  const clearCompletedTasks = useCallback((): number => {
+    const current = dataRef.current;
+    const count = current.tasks.filter((t) => t.completed && !t.repeatable).length;
+    if (count === 0) return 0;
+    const snapLogs = snapshotLogsFromItems(current.logs, current.tasks, current.pleasureItems);
+    const remainingTasks = current.tasks.filter((t) => !(t.completed && !t.repeatable));
+    const nextData: AppData = {
+      ...current,
+      logs: snapLogs.logs,
+      tasks: remainingTasks,
+    };
+    dataRef.current = nextData;
+    setData(nextData);
+    return count;
   }, []);
 
   const setTaskShelved = useCallback(
@@ -1012,6 +1193,22 @@ export function useAppStore() {
       });
     },
     []
+  );
+
+  const moveTaskToLater = useCallback(
+    (taskId: string, laterUntil: string | null): { title: string; laterUntil: string | null } | null => {
+      const target = dataRef.current.tasks.find((t) => t.id === taskId);
+      if (!target || target.completed) return null;
+
+      const cleanDate =
+        typeof laterUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(laterUntil)
+          ? laterUntil
+          : null;
+
+      setTaskShelved(taskId, true, cleanDate);
+      return { title: target.title, laterUntil: cleanDate };
+    },
+    [setTaskShelved]
   );
 
   const setPleasureShelved = useCallback(
@@ -1334,15 +1531,15 @@ export function useAppStore() {
         completedSubItems: cleanCompletedSubItems.length > 0 ? cleanCompletedSubItems : undefined,
         createdAt: nowIso,
       };
-      setData((prev) => ({
-        ...prev,
-        logs: [newLog, ...prev.logs],
-        tasks:
+      const todayKey = getTodayKey();
+      setData((prev) => {
+        const snapLogs = snapshotLogsFromItems(prev.logs, prev.tasks, prev.pleasureItems);
+        const rawNextTasks =
           input.category === 'accomplishment' && input.sourceItemId
             ? input.markTaskComplete
               ? prev.tasks.map((t) =>
                   t.id === input.sourceItemId && !t.repeatable
-                    ? { ...t, completed: true, shelved: false, unshelveDate: null, completedAt: nowIso }
+                    ? { ...t, completed: true, shelved: false, unshelveDate: null, completedAt: todayKey }
                     : t
                 )
               : input.moveTaskToLater
@@ -1352,20 +1549,28 @@ export function useAppStore() {
                     : t
                 )
               : prev.tasks
-            : prev.tasks,
-        pleasureItems:
-          input.category === 'pleasure' && input.sourceItemId && input.moveTaskToLater
-            ? prev.pleasureItems.map((p) =>
-                p.id === input.sourceItemId
-                  ? { ...p, shelved: true, unshelveDate: cleanUnshelveDate }
-                  : p
-              )
-            : prev.pleasureItems,
-        backup: {
-          ...prev.backup,
-          logsSinceExport: prev.backup.logsSinceExport + 1,
-        },
-      }));
+            : prev.tasks;
+        const nextTasks = input.markTaskComplete
+          ? applyCompletedTasksAutoDelete(rawNextTasks, prev.settings.completedAutoDelete, todayKey).tasks
+          : rawNextTasks;
+        return {
+          ...prev,
+          logs: [newLog, ...snapLogs.logs],
+          tasks: nextTasks,
+          pleasureItems:
+            input.category === 'pleasure' && input.sourceItemId && input.moveTaskToLater
+              ? prev.pleasureItems.map((p) =>
+                  p.id === input.sourceItemId
+                    ? { ...p, shelved: true, unshelveDate: cleanUnshelveDate }
+                    : p
+                )
+              : prev.pleasureItems,
+          backup: {
+            ...prev.backup,
+            logsSinceExport: prev.backup.logsSinceExport + 1,
+          },
+        };
+      });
       return newLog;
     },
     []
@@ -1443,10 +1648,28 @@ export function useAppStore() {
 
   // Settings
   const updateSettings = useCallback((patch: Partial<AppData['settings']>) => {
-    setData((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
+    const todayKey = getTodayKey();
+    setData((prev) => {
+      const nextSettings: AppData['settings'] = { ...prev.settings, ...patch };
+      if (patch.completedAutoDelete !== undefined) {
+        const snapLogs = snapshotLogsFromItems(prev.logs, prev.tasks, prev.pleasureItems);
+        const pruned = applyCompletedTasksAutoDelete(
+          prev.tasks,
+          nextSettings.completedAutoDelete,
+          todayKey
+        );
+        return {
+          ...prev,
+          logs: snapLogs.logs,
+          tasks: pruned.tasks,
+          settings: nextSettings,
+        };
+      }
+      return {
+        ...prev,
+        settings: nextSettings,
+      };
+    });
   }, []);
 
   // Timer actions (supports both Timer-First "Just Start" and List-First pre-tagged starts)
@@ -1517,11 +1740,15 @@ export function useAppStore() {
 
   // Export & Import JSON
   const buildBackupJson = useCallback(
-    (exportedAt = new Date().toISOString()) => {
+    (exportedAt = new Date().toISOString(), source: 'local' | 'drive' = 'local') => {
       const payload: AppData = {
         ...data,
         backup: {
           lastExportAt: exportedAt,
+          lastLocalBackupAt:
+            source === 'local' ? exportedAt : data.backup.lastLocalBackupAt ?? getLastLocalBackupAt(),
+          lastDriveBackupAt:
+            source === 'drive' ? exportedAt : data.backup.lastDriveBackupAt ?? getLastDriveBackupAt(),
           logsSinceExport: 0,
         },
       };
@@ -1530,19 +1757,31 @@ export function useAppStore() {
     [data]
   );
 
-  const markBackupCompleted = useCallback((exportedAt = new Date().toISOString()) => {
-    setData((prev) => ({
-      ...prev,
-      backup: {
-        lastExportAt: exportedAt,
-        logsSinceExport: 0,
-      },
-    }));
-  }, []);
+  const markBackupCompleted = useCallback(
+    (exportedAt = new Date().toISOString(), source: 'local' | 'drive' = 'local') => {
+      if (source === 'drive') {
+        setLastDriveBackupAt(exportedAt);
+      } else {
+        setLastLocalBackupAt(exportedAt);
+      }
+      setData((prev) => ({
+        ...prev,
+        backup: {
+          lastExportAt: exportedAt,
+          lastLocalBackupAt:
+            source === 'local' ? exportedAt : prev.backup.lastLocalBackupAt ?? getLastLocalBackupAt(),
+          lastDriveBackupAt:
+            source === 'drive' ? exportedAt : prev.backup.lastDriveBackupAt ?? getLastDriveBackupAt(),
+          logsSinceExport: 0,
+        },
+      }));
+    },
+    []
+  );
 
   const exportJson = useCallback(() => {
     const exportedAt = new Date().toISOString();
-    const jsonString = buildBackupJson(exportedAt);
+    const jsonString = buildBackupJson(exportedAt, 'local');
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const filename = `fivemin-backup-${getTodayKey()}.json`;
@@ -1555,7 +1794,7 @@ export function useAppStore() {
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    markBackupCompleted(exportedAt);
+    markBackupCompleted(exportedAt, 'local');
 
     return filename;
   }, [buildBackupJson, markBackupCompleted]);
@@ -1571,14 +1810,23 @@ export function useAppStore() {
 
         if (mode === 'replace') {
           const todayKey = getTodayKey();
+          const snapLogs = snapshotLogsFromItems(cleaned.logs, cleaned.tasks, cleaned.pleasureItems);
           const unshelvedTasks = applyAutoUnshelve(cleaned.tasks, todayKey);
+          const prunedTasks = applyCompletedTasksAutoDelete(
+            unshelvedTasks.tasks,
+            cleaned.settings.completedAutoDelete,
+            todayKey
+          );
           const unshelvedPleasure = applyAutoUnshelvePleasure(cleaned.pleasureItems, todayKey);
           setData({
             ...cleaned,
-            tasks: unshelvedTasks.tasks,
+            logs: snapLogs.logs,
+            tasks: prunedTasks.tasks,
             pleasureItems: unshelvedPleasure.pleasureItems,
             backup: {
               lastExportAt: cleaned.backup.lastExportAt ?? new Date().toISOString(),
+              lastLocalBackupAt: cleaned.backup.lastLocalBackupAt ?? getLastLocalBackupAt(),
+              lastDriveBackupAt: cleaned.backup.lastDriveBackupAt ?? getLastDriveBackupAt(),
               logsSinceExport: 0,
             },
           });
@@ -1613,17 +1861,28 @@ export function useAppStore() {
             .map(({ item }, i) => ({ ...item, order: maxPleasureOrder + 1 + i }));
           const mergedPleasure = [...prev.pleasureItems, ...incomingNewPleasure];
           const unshelvedPleasure = applyAutoUnshelvePleasure(mergedPleasure, todayKey);
+          const mergedLogs = snapshotLogsFromItems(
+            mergeById(prev.logs, cleaned.logs),
+            unshelvedTasks.tasks,
+            unshelvedPleasure.pleasureItems
+          ).logs;
+          const prunedTasks = applyCompletedTasksAutoDelete(
+            unshelvedTasks.tasks,
+            prev.settings.completedAutoDelete,
+            todayKey
+          );
           return {
             ...prev,
-            tasks: unshelvedTasks.tasks,
+            tasks: prunedTasks.tasks,
             pleasureItems: unshelvedPleasure.pleasureItems,
-            logs: mergeById(prev.logs, cleaned.logs),
+            logs: mergedLogs,
             moods: { ...prev.moods, ...cleaned.moods },
             energy: { ...prev.energy, ...cleaned.energy },
             sleepHours: { ...prev.sleepHours, ...cleaned.sleepHours },
             dailyNote: { ...prev.dailyNote, ...cleaned.dailyNote },
             vraylarTaken: { ...prev.vraylarTaken, ...cleaned.vraylarTaken },
             backup: {
+              ...prev.backup,
               lastExportAt: new Date().toISOString(),
               logsSinceExport: 0,
             },
@@ -1651,6 +1910,7 @@ export function useAppStore() {
     updateListItem,
     setTaskCompleted,
     setTaskShelved,
+    moveTaskToLater,
     setPleasureShelved,
     reorderFiniteTasks,
     moveFiniteTask,
@@ -1676,6 +1936,7 @@ export function useAppStore() {
     markBackupCompleted,
     exportJson,
     importJson,
+    clearCompletedTasks,
     resurfacedNotice,
     checkDueLaterItems,
   };
