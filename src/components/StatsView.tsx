@@ -14,7 +14,26 @@ interface StatsViewProps {
   logs: ActivityLog[];
   moods: Record<string, MoodScore>;
   energy: Record<string, EnergyScore>;
+  sleepHours: Record<string, number>;
   daySummaries: Record<string, DaySummary>;
+}
+
+function formatSleepHours(hours: number): string {
+  return `${Number(hours.toFixed(2))}h`;
+}
+
+function buildRoundedTopBarPath(xLeft: number, yTop: number, width: number, yBottom: number): string {
+  const height = Math.max(0, yBottom - yTop);
+  const r = Math.min(4, width / 2, height);
+  const xRight = xLeft + width;
+  return (
+    `M ${xLeft.toFixed(1)} ${yBottom.toFixed(1)} ` +
+    `L ${xLeft.toFixed(1)} ${(yTop + r).toFixed(1)} ` +
+    `Q ${xLeft.toFixed(1)} ${yTop.toFixed(1)} ${(xLeft + r).toFixed(1)} ${yTop.toFixed(1)} ` +
+    `L ${(xRight - r).toFixed(1)} ${yTop.toFixed(1)} ` +
+    `Q ${xRight.toFixed(1)} ${yTop.toFixed(1)} ${xRight.toFixed(1)} ${(yTop + r).toFixed(1)} ` +
+    `L ${xRight.toFixed(1)} ${yBottom.toFixed(1)} Z`
+  );
 }
 
 interface WeekBucket {
@@ -28,7 +47,13 @@ interface WeekBucket {
   pleCheckDays: number;
 }
 
-export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySummaries }) => {
+export const StatsView: React.FC<StatsViewProps> = ({
+  logs,
+  moods,
+  energy,
+  sleepHours,
+  daySummaries,
+}) => {
   const [moodRange, setMoodRange] = useState<14 | 30>(14);
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(5);
   const [selectedMoodIndex, setSelectedMoodIndex] = useState<number | null>(null);
@@ -91,20 +116,30 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
     return list;
   }, [logs, daySummaries, todayKey]);
 
-  // Daily mood & energy series for last 14 or 30 days
+  // Daily mood, energy & sleep series for last 14 or 30 days
   const dailyPoints = useMemo(() => {
-    const arr: { dateKey: string; label: string; mood: MoodScore | null; energy: EnergyScore | null }[] = [];
+    const arr: {
+      dateKey: string;
+      label: string;
+      mood: MoodScore | null;
+      energy: EnergyScore | null;
+      sleep: number | null;
+    }[] = [];
     for (let i = moodRange - 1; i >= 0; i--) {
       const dk = addDays(todayKey, -i);
+      const rawSleep = sleepHours[dk];
+      const sleep =
+        typeof rawSleep === 'number' && Number.isFinite(rawSleep) ? rawSleep : null;
       arr.push({
         dateKey: dk,
         label: formatShortDayLabel(dk),
         mood: moods[dk] ?? null,
         energy: energy[dk] ?? null,
+        sleep,
       });
     }
     return arr;
-  }, [moods, energy, moodRange, todayKey]);
+  }, [moods, energy, sleepHours, moodRange, todayKey]);
 
   const activeWeek = weeks[selectedWeekIndex] ?? weeks[weeks.length - 1];
   const prevWeek = weeks[Math.max(0, selectedWeekIndex - 1)];
@@ -118,6 +153,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
 
   const ratedMoods = dailyPoints.filter((p) => p.mood !== null);
   const ratedEnergy = dailyPoints.filter((p) => p.energy !== null);
+  const loggedSleep = dailyPoints.filter((p) => p.sleep !== null);
   const avgMood =
     ratedMoods.length > 0
       ? (ratedMoods.reduce((sum, p) => sum + (p.mood ?? 0), 0) / ratedMoods.length).toFixed(1)
@@ -126,21 +162,34 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
     ratedEnergy.length > 0
       ? (ratedEnergy.reduce((sum, p) => sum + (p.energy ?? 0), 0) / ratedEnergy.length).toFixed(1)
       : null;
+  const avgSleep =
+    loggedSleep.length > 0
+      ? `${(loggedSleep.reduce((sum, p) => sum + (p.sleep ?? 0), 0) / loggedSleep.length).toFixed(1)}h`
+      : null;
 
   const activeMoodPoint =
     selectedMoodIndex !== null && dailyPoints[selectedMoodIndex]
       ? dailyPoints[selectedMoodIndex]
-      : [...dailyPoints].reverse().find((p) => p.mood !== null || p.energy !== null) ?? null;
+      : [...dailyPoints]
+          .reverse()
+          .find((p) => p.mood !== null || p.energy !== null || p.sleep !== null) ?? null;
 
-  // Helpers for difficulty line path
-  const buildPolylineSegments = (values: (number | null)[], width: number, height: number, padX: number, padY: number) => {
-    const plotW = width - padX * 2;
+  // Helpers for line chart paths
+  const buildPolylineSegments = (
+    values: (number | null)[],
+    width: number,
+    height: number,
+    padLeft: number,
+    padY: number,
+    padRight = padLeft
+  ) => {
+    const plotW = width - padLeft - padRight;
     const plotH = height - padY * 2;
     const stepX = values.length > 1 ? plotW / (values.length - 1) : 0;
 
     const coords = values.map((v, i) => {
       if (v === null) return null;
-      const x = padX + i * stepX;
+      const x = padLeft + i * stepX;
       const y = padY + plotH - ((v - 1) / 4) * plotH;
       return { x, y, v, i };
     });
@@ -179,24 +228,74 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
     diffPadY
   );
 
-  // Mood & Energy chart coordinates
+  // Mood, Energy & Sleep chart coordinates (dual Y-axis: 1–5 left, Sleep hours right)
   const moodChartW = 540;
   const moodChartH = 190;
-  const moodPadX = 36;
+  const moodAxisLeft = 32;
+  const moodAxisRight = 38;
+  const moodBarInset = moodRange === 14 ? 10 : 7;
+  const moodPlotLeft = moodAxisLeft + moodBarInset;
+  const moodPlotRight = moodAxisRight + moodBarInset;
   const moodPadY = 22;
+  const moodPlotH = moodChartH - moodPadY * 2;
+  const moodBottomY = moodChartH - moodPadY;
+
+  // Dynamic Sleep right-hand Y-axis bounds (defaults 4h–10h, expands automatically if < 4 or > 10)
+  const { sleepAxisMin, sleepAxisMax, sleepAxisTicks } = useMemo(() => {
+    let minVal = 4;
+    let maxVal = 10;
+    if (loggedSleep.length > 0) {
+      const dataMin = Math.min(...loggedSleep.map((p) => p.sleep as number));
+      const dataMax = Math.max(...loggedSleep.map((p) => p.sleep as number));
+      if (dataMin < 4) {
+        minVal = Math.max(0, Math.floor(dataMin / 2) * 2);
+      }
+      if (dataMax > 10) {
+        maxVal = Math.min(24, Math.ceil(dataMax / 2) * 2);
+      }
+    }
+    if (maxVal <= minVal) {
+      maxVal = minVal + 6;
+    }
+
+    let ticks: number[];
+    if (minVal === 4 && maxVal === 10) {
+      ticks = [4, 6, 8, 10];
+    } else {
+      const span = maxVal - minVal;
+      const rawTicks = [
+        minVal,
+        Math.round(minVal + span / 3),
+        Math.round(minVal + (span * 2) / 3),
+        maxVal,
+      ];
+      ticks = Array.from(new Set(rawTicks)).sort((a, b) => a - b);
+    }
+
+    return { sleepAxisMin: minVal, sleepAxisMax: maxVal, sleepAxisTicks: ticks };
+  }, [loggedSleep]);
+
+  const sleepToY = (hours: number) => {
+    const clamped = Math.max(sleepAxisMin, Math.min(sleepAxisMax, hours));
+    const frac = (clamped - sleepAxisMin) / Math.max(1, sleepAxisMax - sleepAxisMin);
+    return moodPadY + moodPlotH - frac * moodPlotH;
+  };
+
   const moodGraph = buildPolylineSegments(
     dailyPoints.map((p) => p.mood),
     moodChartW,
     moodChartH,
-    moodPadX,
-    moodPadY
+    moodPlotLeft,
+    moodPadY,
+    moodPlotRight
   );
   const energyGraph = buildPolylineSegments(
     dailyPoints.map((p) => p.energy),
     moodChartW,
     moodChartH,
-    moodPadX,
-    moodPadY
+    moodPlotLeft,
+    moodPadY,
+    moodPlotRight
   );
 
   // Build area path for mood chart when >= 2 points exist
@@ -205,19 +304,19 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
   );
   const moodAreaPath =
     moodDefinedCoords.length >= 2
-      ? `M ${moodDefinedCoords[0].x.toFixed(1)} ${(moodChartH - moodPadY).toFixed(1)} ` +
+      ? `M ${moodDefinedCoords[0].x.toFixed(1)} ${moodBottomY.toFixed(1)} ` +
         moodDefinedCoords.map((c) => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ') +
-        ` L ${moodDefinedCoords[moodDefinedCoords.length - 1].x.toFixed(1)} ${(moodChartH - moodPadY).toFixed(1)} Z`
+        ` L ${moodDefinedCoords[moodDefinedCoords.length - 1].x.toFixed(1)} ${moodBottomY.toFixed(1)} Z`
       : '';
 
   const thisWeek = weeks[weeks.length - 1];
   const lastWeek = weeks[weeks.length - 2];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full overflow-x-hidden">
       {/* Top Weekly Snapshot Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4">
+        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
           <span className="text-xs font-medium text-[#d68563]">Accomplishment · This Week</span>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
@@ -232,7 +331,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4">
+        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
           <span className="text-xs font-medium text-[#85ab8e]">Pleasure · This Week</span>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
@@ -247,18 +346,32 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4">
-          <span className="text-xs font-medium text-[#7cbce6]">Mood &amp; Energy ({moodRange}d)</span>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
-              {avgMood ?? '—'} <span className="text-xs font-sans font-normal text-[#9aa6b5]">mood</span>
-            </span>
-            <span className="font-mono text-sm font-semibold text-[#a5b4fc] tabular-nums">
-              {avgEnergy ?? '—'} <span className="text-xs font-sans font-normal text-[#9aa6b5]">energy</span>
-            </span>
+        <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
+          <span className="text-xs font-medium text-[#9aa6b5]">
+            Averages ({moodRange}d)
+          </span>
+          <div className="mt-2 grid grid-cols-3 gap-2 w-full max-w-full">
+            <div className="min-w-0">
+              <p className="font-mono text-xl xl:text-2xl font-semibold text-[#7cbce6] tabular-nums leading-tight">
+                {avgMood ?? '—'}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Mood</p>
+            </div>
+            <div className="min-w-0">
+              <p className="font-mono text-xl xl:text-2xl font-semibold text-[#c4b5fd] tabular-nums leading-tight">
+                {avgEnergy ?? '—'}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Energy</p>
+            </div>
+            <div className="min-w-0">
+              <p className="font-mono text-xl xl:text-2xl font-semibold text-[#7cc8ca] tabular-nums leading-tight">
+                {avgSleep ?? '—'}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-[#9aa6b5] truncate">Sleep</p>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums">
-            {ratedMoods.length}m · {ratedEnergy.length}e days rated
+          <p className="mt-1.5 text-xs text-[#8492a3] tabular-nums truncate">
+            {ratedMoods.length}m · {ratedEnergy.length}e · {loggedSleep.length}s days logged
           </p>
         </div>
       </div>
@@ -562,28 +675,35 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
         </section>
       </div>
 
-      {/* Chart C: Daily Mood & Energy Trend */}
+      {/* Chart C: Daily Mood, Energy & Sleep Trend */}
       <section
-        aria-label="Daily mood and energy trend"
-        className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5"
+        aria-label="Daily mood, energy, and sleep trend"
+        className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5 w-full max-w-full overflow-hidden"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood &amp; Energy</h2>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood, Energy &amp; Sleep</h2>
             <p className="text-xs text-[#9aa6b5] mt-0.5">
-              Compare daily mood and energy levels alongside your 5-minute checkmarks
+              Compare daily mood and energy lines against sleep duration bars
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 text-xs text-[#9aa6b5]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#9aa6b5]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#3d88ba]" aria-hidden="true" />
                 <span>Mood</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rotate-45 bg-[#a5b4fc]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rotate-45 bg-[#c4b5fd]" aria-hidden="true" />
                 <span>Energy</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-3 w-2 rounded-t-[2px] bg-[#6db9bb]/45 border border-[#7cc8ca]/60"
+                  aria-hidden="true"
+                />
+                <span>Sleep</span>
               </span>
             </div>
 
@@ -609,14 +729,17 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
           </div>
         </div>
 
-        {/* Selected day readout */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums">
-          {activeMoodPoint && (activeMoodPoint.mood || activeMoodPoint.energy) ? (
+        {/* Selected day readout / tooltip */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums min-w-0">
+          {activeMoodPoint &&
+          (activeMoodPoint.mood !== null ||
+            activeMoodPoint.energy !== null ||
+            activeMoodPoint.sleep !== null) ? (
             <>
               <span className="font-medium text-[#f2f4f7]">
                 {formatReadableDate(activeMoodPoint.dateKey)}
               </span>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="text-[#7cbce6] font-mono">
                   Mood:{' '}
                   {activeMoodPoint.mood
@@ -624,49 +747,57 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                     : '—'}
                 </span>
                 <span aria-hidden="true" className="text-[#556170]">·</span>
-                <span className="text-[#a5b4fc] font-mono">
+                <span className="text-[#c4b5fd] font-mono">
                   Energy:{' '}
                   {activeMoodPoint.energy
                     ? `${activeMoodPoint.energy}/5 · ${ENERGY_LABELS[activeMoodPoint.energy]}`
+                    : '—'}
+                </span>
+                <span aria-hidden="true" className="text-[#556170]">·</span>
+                <span className="text-[#7cc8ca] font-mono">
+                  Sleep:{' '}
+                  {activeMoodPoint.sleep !== null
+                    ? formatSleepHours(activeMoodPoint.sleep)
                     : '—'}
                 </span>
               </div>
             </>
           ) : (
             <span className="text-[#9aa6b5]">
-              No mood or energy entries recorded in the last {moodRange} days yet. Rate them on the Calendar tab.
+              No mood, energy, or sleep entries recorded in the last {moodRange} days yet. Log them on the Calendar tab.
             </span>
           )}
         </div>
 
-        <div className="w-full overflow-x-auto">
+        <div className="w-full max-w-full overflow-hidden">
           <svg
             viewBox={`0 0 ${moodChartW} ${moodChartH + 22}`}
-            className="w-full h-auto min-w-[300px]"
+            className="w-full h-auto block"
             role="img"
-            aria-label="Daily mood and energy trend chart"
+            aria-label="Daily mood, energy, and sleep trend chart"
           >
             <defs>
               <linearGradient id="moodAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3d88ba" stopOpacity="0.26" />
-                <stop offset="100%" stopColor="#3d88ba" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="#3d88ba" stopOpacity="0.18" />
+                <stop offset="100%" stopColor="#3d88ba" stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
+            {/* Left Y-axis gridlines & labels (Mood / Energy 1–5) */}
             {[1, 2, 3, 4, 5].map((lvl) => {
-              const y = moodPadY + (moodChartH - moodPadY * 2) - ((lvl - 1) / 4) * (moodChartH - moodPadY * 2);
+              const y = moodPadY + moodPlotH - ((lvl - 1) / 4) * moodPlotH;
               return (
                 <g key={lvl}>
                   <line
-                    x1={moodPadX}
+                    x1={moodAxisLeft}
                     y1={y}
-                    x2={moodChartW - 14}
+                    x2={moodChartW - moodAxisRight}
                     y2={y}
                     stroke="rgba(255,255,255,0.08)"
                     strokeDasharray={lvl === 1 ? undefined : '3 4'}
                   />
                   <text
-                    x={moodPadX - 10}
+                    x={moodAxisLeft - 8}
                     y={y + 4}
                     textAnchor="end"
                     fill="#8492a3"
@@ -676,6 +807,46 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                     {lvl}
                   </text>
                 </g>
+              );
+            })}
+
+            {/* Right Y-axis labels (Sleep hours) */}
+            {sleepAxisTicks.map((hr) => {
+              const y = sleepToY(hr);
+              return (
+                <text
+                  key={`sleep-tick-${hr}`}
+                  x={moodChartW - moodAxisRight + 7}
+                  y={y + 4}
+                  textAnchor="start"
+                  fill="#7cc8ca"
+                  fillOpacity="0.85"
+                  fontSize="10"
+                  fontFamily="Space Mono, monospace"
+                >
+                  {hr}h
+                </text>
+              );
+            })}
+
+            {/* Sleep translucent vertical bars (behind Mood & Energy lines; omitted when unlogged) */}
+            {dailyPoints.map((pt, idx) => {
+              if (pt.sleep === null) return null;
+              const plotW = moodChartW - moodPlotLeft - moodPlotRight;
+              const x =
+                moodPlotLeft +
+                (dailyPoints.length > 1 ? (idx * plotW) / (dailyPoints.length - 1) : plotW / 2);
+              const barW = moodRange === 14 ? 14 : 8;
+              const rawTopY = sleepToY(pt.sleep);
+              const barTopY = Math.min(rawTopY, moodBottomY - 5);
+              const isSelected = activeMoodPoint?.dateKey === pt.dateKey;
+              return (
+                <path
+                  key={`sleep-bar-${pt.dateKey}`}
+                  d={buildRoundedTopBarPath(x - barW / 2, barTopY, barW, moodBottomY)}
+                  fill="#6db9bb"
+                  fillOpacity={isSelected ? 0.42 : 0.25}
+                />
               );
             })}
 
@@ -694,12 +865,12 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
               />
             ))}
 
-            {/* Energy line (#a5b4fc) */}
+            {/* Energy line (#c4b5fd) */}
             {energyGraph.segments.map((pts, i) => (
               <polyline
                 key={`energy-seg-${i}`}
                 fill="none"
-                stroke="#a5b4fc"
+                stroke="#c4b5fd"
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -708,33 +879,43 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
             ))}
 
             {dailyPoints.map((pt, idx) => {
-              const plotW = moodChartW - moodPadX * 2;
-              const x = moodPadX + (dailyPoints.length > 1 ? (idx * plotW) / (dailyPoints.length - 1) : 0);
+              const plotW = moodChartW - moodPlotLeft - moodPlotRight;
+              const x =
+                moodPlotLeft +
+                (dailyPoints.length > 1 ? (idx * plotW) / (dailyPoints.length - 1) : plotW / 2);
               const moodCoord = moodGraph.coords[idx];
               const energyCoord = energyGraph.coords[idx];
-              const hasAny = pt.mood !== null || pt.energy !== null;
+              const hasAny = pt.mood !== null || pt.energy !== null || pt.sleep !== null;
               const isSelected = activeMoodPoint?.dateKey === pt.dateKey && hasAny;
               const showLabel =
                 idx === 0 ||
                 idx === dailyPoints.length - 1 ||
                 idx % (moodRange === 14 ? 3 : 6) === 0;
+              const hitW = moodRange === 14 ? 28 : 16;
 
               return (
                 <g
                   key={pt.dateKey}
                   onClick={() => hasAny && setSelectedMoodIndex(idx)}
+                  onMouseEnter={() => hasAny && setSelectedMoodIndex(idx)}
                   className={hasAny ? 'cursor-pointer' : undefined}
                 >
                   {hasAny && (
-                    <rect x={x - 14} y={moodPadY - 6} width="28" height={moodChartH - moodPadY} fill="transparent" />
+                    <rect
+                      x={x - hitW / 2}
+                      y={moodPadY - 6}
+                      width={hitW}
+                      height={moodChartH - moodPadY}
+                      fill="transparent"
+                    />
                   )}
                   {isSelected && (
                     <line
                       x1={x}
                       y1={moodPadY}
                       x2={x}
-                      y2={moodChartH - moodPadY}
-                      stroke="rgba(255, 255, 255, 0.16)"
+                      y2={moodBottomY}
+                      stroke="rgba(255, 255, 255, 0.18)"
                       strokeWidth="1.5"
                     />
                   )}
@@ -745,7 +926,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ logs, moods, energy, daySu
                       width={isSelected ? 9.6 : 7.6}
                       height={isSelected ? 9.6 : 7.6}
                       transform={`rotate(45 ${energyCoord.x} ${energyCoord.y})`}
-                      fill="#a5b4fc"
+                      fill="#c4b5fd"
                       stroke="#192028"
                       strokeWidth="1.75"
                     />

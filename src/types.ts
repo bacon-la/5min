@@ -66,6 +66,7 @@ export interface AppData {
   logs: ActivityLog[];
   moods: Record<string, MoodScore>;
   energy: Record<string, EnergyScore>;
+  sleepHours: Record<string, number>;
   dailyNote: Record<string, string>;
   backup: BackupMeta;
   settings: AppSettings;

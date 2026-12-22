@@ -76,6 +76,7 @@ function createInitialData(): AppData {
     logs: [],
     moods: {},
     energy: {},
+    sleepHours: {},
     dailyNote: {},
     backup: {
       lastExportAt: null,
@@ -231,12 +232,27 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     return out;
   };
 
+  const sanitizeSleepHours = (m: unknown): Record<string, number> => {
+    if (!m || typeof m !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v !== null && v !== '') {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0 && n <= 24) {
+          out[k] = Math.round(n * 100) / 100;
+        }
+      }
+    }
+    return out;
+  };
+
   const hasExpectedShape =
     Array.isArray(obj.tasks) ||
     Array.isArray(obj.pleasureItems) ||
     Array.isArray(obj.logs) ||
     (obj.moods && typeof obj.moods === 'object') ||
     (obj.energy && typeof obj.energy === 'object') ||
+    (obj.sleepHours && typeof obj.sleepHours === 'object') ||
     (obj.dailyNote && typeof obj.dailyNote === 'object');
 
   if (!hasExpectedShape) return null;
@@ -255,6 +271,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     logs: sanitizeLogs(obj.logs),
     moods: sanitizeScoreMap<MoodScore>(obj.moods),
     energy: sanitizeScoreMap<EnergyScore>(obj.energy),
+    sleepHours: sanitizeSleepHours(obj.sleepHours),
     dailyNote: sanitizeDailyNotes(obj.dailyNote ?? obj.dailyNotes),
     backup: {
       lastExportAt: typeof backupRaw.lastExportAt === 'string' ? backupRaw.lastExportAt : null,
@@ -433,6 +450,7 @@ export interface DaySummary {
   logs: ActivityLog[];
   mood?: MoodScore;
   energy?: EnergyScore;
+  sleepHours?: number | null;
   dailyNote?: string;
 }
 
@@ -512,6 +530,7 @@ export function useAppStore() {
           logs: [],
           mood: data.moods[dateKey],
           energy: data.energy[dateKey],
+          sleepHours: data.sleepHours[dateKey] ?? null,
           dailyNote: data.dailyNote[dateKey],
         };
       }
@@ -526,6 +545,11 @@ export function useAppStore() {
     for (const [dateKey, energy] of Object.entries(data.energy)) {
       const s = ensureDay(dateKey);
       s.energy = energy;
+    }
+
+    for (const [dateKey, hours] of Object.entries(data.sleepHours)) {
+      const s = ensureDay(dateKey);
+      s.sleepHours = hours;
     }
 
     for (const [dateKey, note] of Object.entries(data.dailyNote)) {
@@ -566,7 +590,7 @@ export function useAppStore() {
     }
 
     return map;
-  }, [data.logs, data.moods, data.energy, data.dailyNote]);
+  }, [data.logs, data.moods, data.energy, data.sleepHours, data.dailyNote]);
 
   // Cumulative logged minutes per list item (for multi-day progress on finite Accomplishment tasks)
   const itemLoggedMinutes = useMemo(() => {
@@ -1298,6 +1322,19 @@ export function useAppStore() {
     });
   }, []);
 
+  const setDaySleepHours = useCallback((dateKey: string, sleepHours: number | null) => {
+    setData((prev) => {
+      const nextSleep = { ...prev.sleepHours };
+      if (sleepHours === null || !Number.isFinite(sleepHours)) {
+        delete nextSleep[dateKey];
+      } else {
+        const clamped = Math.max(0, Math.min(24, sleepHours));
+        nextSleep[dateKey] = Math.round(clamped * 100) / 100;
+      }
+      return { ...prev, sleepHours: nextSleep };
+    });
+  }, []);
+
   const setDayNote = useCallback((dateKey: string, note: string) => {
     setData((prev) => {
       const nextNotes = { ...prev.dailyNote };
@@ -1471,6 +1508,7 @@ export function useAppStore() {
             logs: mergeById(prev.logs, cleaned.logs),
             moods: { ...prev.moods, ...cleaned.moods },
             energy: { ...prev.energy, ...cleaned.energy },
+            sleepHours: { ...prev.sleepHours, ...cleaned.sleepHours },
             dailyNote: { ...prev.dailyNote, ...cleaned.dailyNote },
             backup: {
               lastExportAt: new Date().toISOString(),
@@ -1512,6 +1550,7 @@ export function useAppStore() {
     deleteLog,
     setDayMood,
     setDayEnergy,
+    setDaySleepHours,
     setDayNote,
     updateSettings,
     startTimer,

@@ -85,7 +85,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
                 {formattedLastExport}
               </p>
               <p className="mt-1 text-xs text-[#8492a3] tabular-nums">
-                {data.logs.length} logs · {Object.keys(data.moods).length} mood · {Object.keys(data.energy).length} energy · {Object.keys(data.dailyNote).length} notes
+                {data.logs.length} logs · {Object.keys(data.moods).length} mood · {Object.keys(data.energy).length} energy · {Object.keys(data.sleepHours).length} sleep · {Object.keys(data.dailyNote).length} notes
               </p>
             </div>
           </div>

@@ -16,6 +16,7 @@ interface DayDetailContentProps {
   itemDifficultyById: Record<string, Difficulty>;
   onSetMood: (dateKey: string, mood: MoodScore | null) => void;
   onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
+  onSetSleepHours: (dateKey: string, hours: number | null) => void;
   onSetNote: (dateKey: string, note: string) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
@@ -28,6 +29,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   itemDifficultyById,
   onSetMood,
   onSetEnergy,
+  onSetSleepHours,
   onSetNote,
   onDeleteLog,
   onQuickLogForDate,
@@ -118,14 +120,16 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
           </div>
         </div>
 
-        {/* Daily Check-In: Mood, Energy & Daily Note */}
+        {/* Daily Check-In: Mood, Energy, Sleep & Daily Note */}
         <DailyCheckIn
           dateKey={`detail-${dateKey}`}
           mood={summary?.mood}
           energy={summary?.energy}
+          sleepHours={summary?.sleepHours}
           dailyNote={summary?.dailyNote}
           onChangeMood={(mood) => onSetMood(dateKey, mood)}
           onChangeEnergy={(energy) => onSetEnergy(dateKey, energy)}
+          onChangeSleepHours={(hours) => onSetSleepHours(dateKey, hours)}
           onChangeDailyNote={(note) => onSetNote(dateKey, note)}
         />
 

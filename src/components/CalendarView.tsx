@@ -14,6 +14,7 @@ interface CalendarViewProps {
   onToggleShowMood: (next: boolean) => void;
   onSetMood: (dateKey: string, mood: MoodScore | null) => void;
   onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
+  onSetSleepHours: (dateKey: string, hours: number | null) => void;
   onSetNote: (dateKey: string, note: string) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
@@ -29,6 +30,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onToggleShowMood,
   onSetMood,
   onSetEnergy,
+  onSetSleepHours,
   onSetNote,
   onDeleteLog,
   onQuickLogForDate,
@@ -300,9 +302,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               dateKey={`home-${todayKey}`}
               mood={todaySummary?.mood}
               energy={todaySummary?.energy}
+              sleepHours={todaySummary?.sleepHours}
               dailyNote={todaySummary?.dailyNote}
               onChangeMood={(mood) => onSetMood(todayKey, mood)}
               onChangeEnergy={(energy) => onSetEnergy(todayKey, energy)}
+              onChangeSleepHours={(hours) => onSetSleepHours(todayKey, hours)}
               onChangeDailyNote={(note) => onSetNote(todayKey, note)}
             />
           </section>
@@ -319,6 +323,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             itemDifficultyById={itemDifficultyById}
             onSetMood={onSetMood}
             onSetEnergy={onSetEnergy}
+            onSetSleepHours={onSetSleepHours}
             onSetNote={onSetNote}
             onDeleteLog={onDeleteLog}
             onQuickLogForDate={onQuickLogForDate}
@@ -334,6 +339,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           itemDifficultyById={itemDifficultyById}
           onSetMood={onSetMood}
           onSetEnergy={onSetEnergy}
+          onSetSleepHours={onSetSleepHours}
           onSetNote={onSetNote}
           onDeleteLog={onDeleteLog}
           onQuickLogForDate={(dateKey, cat) => {

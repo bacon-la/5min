@@ -46,6 +46,7 @@ export default function App() {
     deleteLog,
     setDayMood,
     setDayEnergy,
+    setDaySleepHours,
     setDayNote,
     updateSettings,
     startTimer,
@@ -309,6 +310,7 @@ export default function App() {
             onToggleShowMood={(next) => updateSettings({ showMoodOnCalendar: next })}
             onSetMood={setDayMood}
             onSetEnergy={setDayEnergy}
+            onSetSleepHours={setDaySleepHours}
             onSetNote={setDayNote}
             onDeleteLog={deleteLog}
             onQuickLogForDate={(dateKey, defaultCategory) =>
@@ -350,6 +352,7 @@ export default function App() {
             logs={data.logs}
             moods={data.moods}
             energy={data.energy}
+            sleepHours={data.sleepHours}
             daySummaries={daySummaries}
           />
         )}
