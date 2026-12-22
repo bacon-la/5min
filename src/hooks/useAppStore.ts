@@ -1440,16 +1440,33 @@ export function useAppStore() {
   }, []);
 
   // Export & Import JSON
-  const exportJson = useCallback(() => {
-    const exportedAt = new Date().toISOString();
-    const payload: AppData = {
-      ...data,
+  const buildBackupJson = useCallback(
+    (exportedAt = new Date().toISOString()) => {
+      const payload: AppData = {
+        ...data,
+        backup: {
+          lastExportAt: exportedAt,
+          logsSinceExport: 0,
+        },
+      };
+      return JSON.stringify(payload, null, 2);
+    },
+    [data]
+  );
+
+  const markBackupCompleted = useCallback((exportedAt = new Date().toISOString()) => {
+    setData((prev) => ({
+      ...prev,
       backup: {
         lastExportAt: exportedAt,
         logsSinceExport: 0,
       },
-    };
-    const jsonString = JSON.stringify(payload, null, 2);
+    }));
+  }, []);
+
+  const exportJson = useCallback(() => {
+    const exportedAt = new Date().toISOString();
+    const jsonString = buildBackupJson(exportedAt);
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const filename = `fivemin-backup-${getTodayKey()}.json`;
@@ -1462,16 +1479,10 @@ export function useAppStore() {
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    setData((prev) => ({
-      ...prev,
-      backup: {
-        lastExportAt: exportedAt,
-        logsSinceExport: 0,
-      },
-    }));
+    markBackupCompleted(exportedAt);
 
     return filename;
-  }, [data]);
+  }, [buildBackupJson, markBackupCompleted]);
 
   const importJson = useCallback(
     (jsonText: string, mode: 'replace' | 'merge'): { ok: true; summary: string } | { ok: false; error: string } => {
@@ -1583,6 +1594,8 @@ export function useAppStore() {
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,
+    buildBackupJson,
+    markBackupCompleted,
     exportJson,
     importJson,
   };

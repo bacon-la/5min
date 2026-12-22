@@ -54,6 +54,8 @@ export default function App() {
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,
+    buildBackupJson,
+    markBackupCompleted,
     exportJson,
     importJson,
   } = useAppStore();
@@ -380,6 +382,8 @@ export default function App() {
           <BackupView
             data={data}
             backupStatus={backupStatus}
+            onBuildBackupJson={buildBackupJson}
+            onMarkBackupCompleted={markBackupCompleted}
             onExportJson={handleDownloadBackup}
             onImportJson={importJson}
             onUpdateSettings={updateSettings}
