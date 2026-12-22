@@ -196,7 +196,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-1.5 mb-1.5 text-center">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 text-center">
               {WEEKDAYS.map((day) => (
                 <div key={day} className="text-[11px] font-medium text-[#8492a3] py-1">
                   {day}
@@ -205,7 +205,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Calendar Grid */}
-            <div className="grid grid-cols-7 gap-1.5 w-full">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 w-full">
               {cells.map((cell) => {
                 const s = daySummaries[cell.dateKey];
                 const isSelected = selectedDateKey === cell.dateKey;
@@ -221,7 +221,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 let surfaceClasses: string;
                 if (!cell.inCurrentMonth) {
                   surfaceClasses =
-                    'bg-transparent border-transparent text-[#556170] hover:bg-white/[0.03]';
+                    'bg-transparent border-transparent text-white/25 hover:bg-white/[0.03]';
                 } else if (showMoodFill && mood) {
                   surfaceClasses = `${MOOD_TILE_STYLES[mood]} text-white hover:brightness-110`;
                 } else if (cell.isToday) {
@@ -247,56 +247,50 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }${mood ? `, Mood ${mood} of 5` : ''}${
                       energy ? `, Energy ${energy} of 5` : ''
                     }${hasNote ? ', has daily note' : ''}`}
-                    className={`relative min-w-0 min-h-[60px] sm:min-h-[68px] flex flex-col items-center justify-between rounded-xl p-1.5 border transition active:scale-[0.97] ${surfaceClasses} ${highlightClasses}`}
+                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl p-1 sm:p-1.5 border transition active:scale-[0.97] ${surfaceClasses} ${highlightClasses}`}
                   >
-                    {/* Top row: Day number + subtle note icon & optional Energy score */}
-                    <div className="w-full flex items-center justify-between gap-0.5 px-0.5">
+                    {/* Tier 1: Top row — demoted date & unclipped note icon */}
+                    <div className="flex items-center justify-between w-full leading-none shrink-0">
                       <span
-                        className={`font-mono text-xs sm:text-sm tabular-nums leading-none ${
+                        className={`text-[10px] font-normal tabular-nums leading-none ${
                           !cell.inCurrentMonth
-                            ? 'font-medium text-[#556170]'
-                            : cell.isToday
-                            ? showMoodFill
-                              ? 'font-bold text-white underline decoration-white/80 decoration-2 underline-offset-2'
-                              : 'font-bold text-[#7cbce6]'
-                            : showMoodFill
-                            ? 'font-medium text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]'
-                            : 'font-medium text-white'
+                            ? 'text-white/25'
+                            : cell.isToday || isSelected
+                            ? 'text-white/75'
+                            : 'text-white/50'
                         }`}
                       >
                         {cell.dayNumber}
                       </span>
-                      <span className="inline-flex items-center gap-0.5 shrink-0">
-                        {hasNote && (
-                          <FileText
-                            className={`w-2.5 h-2.5 ${
-                              !cell.inCurrentMonth
-                                ? 'text-[#556170]/80'
-                                : showMoodFill
-                                ? 'text-white/85'
-                                : 'text-[#a5b4fc]/85'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        )}
-                        {showMoodOnCalendar && energy && (
-                          <span
-                            className={`font-mono text-[11px] sm:text-xs font-medium leading-none tabular-nums ${
-                              cell.inCurrentMonth
-                                ? 'text-[#ddd6fe] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
-                                : 'text-[#ddd6fe]/45'
-                            }`}
-                            title={`Daily Energy: ${energy}/5`}
-                          >
-                            {energy}
-                          </span>
-                        )}
-                      </span>
+                      {hasNote && (
+                        <FileText
+                          className={`w-[11px] h-[11px] sm:w-3 sm:h-3 shrink-0 ${
+                            !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
 
-                    {/* Bottom row: Two distinct checkmarks/dots for Accomplishment & Pleasure */}
+                    {/* Tier 2: Middle row — prominent centered Energy number */}
+                    <div className="flex-1 flex items-center justify-center my-0.5 min-h-[16px]">
+                      {showMoodOnCalendar && energy && (
+                        <span
+                          className={`font-mono text-[15px] font-bold tabular-nums leading-none ${
+                            cell.inCurrentMonth
+                              ? 'text-[#e9d5ff] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+                              : 'text-[#e9d5ff]/40'
+                          }`}
+                          title={`Daily Energy: ${energy}/5`}
+                        >
+                          {energy}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks */}
                     <div
-                      className={`flex items-center justify-center gap-1.5 pb-0.5 ${
+                      className={`shrink-0 flex items-center justify-center gap-1 sm:gap-1.5 ${
                         !cell.inCurrentMonth ? 'opacity-50' : ''
                       }`}
                     >
@@ -350,7 +344,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <span className="font-mono text-[10px] text-[#8492a3] tabular-nums">5</span>
               </div>
               <div className="inline-flex items-center gap-1.5">
-                <span className="font-mono font-medium text-[#ddd6fe] tabular-nums">1–5</span>
+                <span className="font-mono font-bold text-[#e9d5ff] tabular-nums">1–5</span>
                 <span>Energy</span>
               </div>
             </div>
