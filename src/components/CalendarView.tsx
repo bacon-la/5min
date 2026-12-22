@@ -23,15 +23,15 @@ interface CalendarViewProps {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const MOOD_TILE_STYLES: Record<MoodScore, string> = {
-  1: 'bg-[rgba(71,85,105,0.34)] border-[rgba(148,163,184,0.28)]',
-  2: 'bg-[rgba(59,110,155,0.28)] border-[rgba(104,162,212,0.28)]',
-  3: 'bg-[rgba(79,149,201,0.34)] border-[rgba(116,184,234,0.34)]',
-  4: 'bg-[rgba(56,163,224,0.44)] border-[rgba(105,198,246,0.42)]',
-  5: 'bg-[rgba(56,189,248,0.56)] border-[rgba(147,219,253,0.55)]',
+const ENERGY_TILE_STYLES: Record<EnergyScore, string> = {
+  1: 'bg-[rgba(91,80,122,0.28)] border-[rgba(155,140,196,0.28)]',
+  2: 'bg-[rgba(116,98,168,0.30)] border-[rgba(167,148,218,0.30)]',
+  3: 'bg-[rgba(139,115,206,0.36)] border-[rgba(182,160,238,0.36)]',
+  4: 'bg-[rgba(167,139,250,0.44)] border-[rgba(196,174,254,0.44)]',
+  5: 'bg-[rgba(180,155,252,0.54)] border-[rgba(216,198,255,0.56)]',
 };
 
-const MOOD_LEVELS: MoodScore[] = [1, 2, 3, 4, 5];
+const ENERGY_LEVELS: EnergyScore[] = [1, 2, 3, 4, 5];
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   daySummaries,
@@ -155,13 +155,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   aria-pressed={showMoodOnCalendar}
                   aria-label={
                     showMoodOnCalendar
-                      ? 'Hide mood colors and energy numbers on calendar'
-                      : 'Show mood colors and energy numbers on calendar'
+                      ? 'Hide energy colors and mood numbers on calendar'
+                      : 'Show energy colors and mood numbers on calendar'
                   }
                   title={
                     showMoodOnCalendar
-                      ? 'Hide mood colors and energy numbers'
-                      : 'Show mood colors and energy numbers'
+                      ? 'Hide energy colors and mood numbers'
+                      : 'Show energy colors and mood numbers'
                   }
                   className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition ${
                     showMoodOnCalendar
@@ -216,14 +216,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 const mood = s?.mood;
                 const energy = s?.energy;
                 const hasNote = Boolean(s?.dailyNote && s.dailyNote.trim().length > 0);
-                const showMoodFill = showMoodOnCalendar && cell.inCurrentMonth && Boolean(mood);
+                const showEnergyFill = showMoodOnCalendar && cell.inCurrentMonth && Boolean(energy);
 
                 let surfaceClasses: string;
                 if (!cell.inCurrentMonth) {
                   surfaceClasses =
                     'bg-transparent border-transparent text-white/25 hover:bg-white/[0.03]';
-                } else if (showMoodFill && mood) {
-                  surfaceClasses = `${MOOD_TILE_STYLES[mood]} text-white hover:brightness-110`;
+                } else if (showEnergyFill && energy) {
+                  surfaceClasses = `${ENERGY_TILE_STYLES[energy]} text-white hover:brightness-110`;
                 } else if (cell.isToday) {
                   surfaceClasses = 'bg-[#12161b] border-[#3d88ba]/55 text-white hover:bg-[#1a222c]';
                 } else {
@@ -232,9 +232,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 }
 
                 const highlightClasses = isSelected
-                  ? 'ring-2 ring-white/85 border-sky-200/90 z-10'
-                  : cell.isToday && showMoodFill
-                  ? 'ring-1 ring-sky-200/75 border-sky-200/80'
+                  ? 'ring-2 ring-white/85 border-white/80 z-10'
+                  : cell.isToday && showEnergyFill
+                  ? 'ring-1 ring-white/70 border-white/65'
                   : '';
 
                 return (
@@ -272,18 +272,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 2: Middle row — prominent centered Energy number */}
+                    {/* Tier 2: Middle row — prominent centered Mood number */}
                     <div className="flex-1 flex items-center justify-center my-0.5 min-h-[16px]">
-                      {showMoodOnCalendar && energy && (
+                      {showMoodOnCalendar && mood && (
                         <span
                           className={`font-mono text-[15px] font-bold tabular-nums leading-none ${
                             cell.inCurrentMonth
-                              ? 'text-[#e9d5ff] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
-                              : 'text-[#e9d5ff]/40'
+                              ? 'text-[#bae6fd] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+                              : 'text-[#bae6fd]/40'
                           }`}
-                          title={`Daily Energy: ${energy}/5`}
+                          title={`Daily Mood: ${mood}/5`}
                         >
-                          {energy}
+                          {mood}
                         </span>
                       )}
                     </div>
@@ -297,10 +297,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] items-center justify-center rounded-full transition-transform ${
                           accEarned
-                            ? `bg-[#d68563] text-[#12161b] ${showMoodFill ? 'ring-1 ring-[#12161b]/50' : ''}`
+                            ? `bg-[#d68563] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : accPartial
                             ? 'border-[1.5px] border-[#d68563] bg-[#12161b]/35'
-                            : showMoodFill
+                            : showEnergyFill
                             ? 'bg-[#12161b]/30 border border-white/15'
                             : 'bg-white/[0.06]'
                         }`}
@@ -311,10 +311,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] items-center justify-center rounded-full transition-transform ${
                           pleEarned
-                            ? `bg-[#85ab8e] text-[#12161b] ${showMoodFill ? 'ring-1 ring-[#12161b]/50' : ''}`
+                            ? `bg-[#85ab8e] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : plePartial
                             ? 'border-[1.5px] border-[#85ab8e] bg-[#12161b]/35'
-                            : showMoodFill
+                            : showEnergyFill
                             ? 'bg-[#12161b]/30 border border-white/15'
                             : 'bg-white/[0.06]'
                         }`}
@@ -327,25 +327,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               })}
             </div>
 
-            {/* Compact Mood & Energy Legend */}
+            {/* Compact Energy & Mood Legend */}
             <div className="mt-3 pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[11px] text-[#9aa6b5]">
               <div className="inline-flex items-center gap-1.5">
-                <span>Mood</span>
+                <span>Energy</span>
                 <span className="font-mono text-[10px] text-[#8492a3] tabular-nums">1</span>
-                <span className="inline-flex items-center gap-1" aria-label="Mood 1 to 5 color scale">
-                  {MOOD_LEVELS.map((level) => (
+                <span className="inline-flex items-center gap-1" aria-label="Energy 1 to 5 color scale">
+                  {ENERGY_LEVELS.map((level) => (
                     <span
                       key={level}
-                      title={`Mood ${level}/5`}
-                      className={`h-3 w-3 rounded-[4px] border ${MOOD_TILE_STYLES[level]}`}
+                      title={`Energy ${level}/5`}
+                      className={`h-3 w-3 rounded-[4px] border ${ENERGY_TILE_STYLES[level]}`}
                     />
                   ))}
                 </span>
                 <span className="font-mono text-[10px] text-[#8492a3] tabular-nums">5</span>
               </div>
               <div className="inline-flex items-center gap-1.5">
-                <span className="font-mono font-bold text-[#e9d5ff] tabular-nums">1–5</span>
-                <span>Energy</span>
+                <span className="font-mono font-bold text-[#bae6fd] tabular-nums">1–5</span>
+                <span>Mood</span>
               </div>
             </div>
           </section>
