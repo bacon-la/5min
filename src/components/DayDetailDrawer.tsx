@@ -181,11 +181,20 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      {/* Top Line: Activity/Task Name & Right-Side Action */}
+                      {/* Line 1: Activity/Task Name + Inline Colored Duration & Right-Side Action */}
                       <div className="flex items-start justify-between gap-2 min-w-0">
-                        <p className="pt-0.5 text-sm font-medium text-[#f2f4f7] leading-snug min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
-                          {log.title}
-                        </p>
+                        <div className="pt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                          <p className="text-sm font-medium text-[#f2f4f7] leading-snug break-words [overflow-wrap:anywhere]">
+                            {log.title}
+                          </p>
+                          <span
+                            className={`font-mono text-xs font-normal tabular-nums leading-tight whitespace-nowrap ${
+                              isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
+                            }`}
+                          >
+                            {durationLabel}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => onDeleteLog(log.id)}
@@ -198,45 +207,35 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
 
                       {/* Line 2 (Optional): Session Note */}
                       {log.note && (
-                        <p className="mt-0.5 text-xs text-[#8492a3] leading-relaxed break-words [overflow-wrap:anywhere]">
+                        <p className="mt-0.5 text-xs text-slate-400 leading-relaxed break-words [overflow-wrap:anywhere]">
                           {log.note}
                         </p>
                       )}
 
-                      {/* Line 3 (Bottom): Bold Color-Coded Start Time · Duration + Diff/Effort */}
-                      <div className="mt-1 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
-                        <span
-                          className={`font-mono text-xs font-bold tabular-nums leading-snug ${
-                            isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
-                          }`}
-                        >
-                          {startTimeLabel ? (
-                            <>
+                      {/* Line 3 (Optional): Calm Timestamp + Colored Diff/Effort */}
+                      {(startTimeLabel || rating !== undefined) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
+                          {startTimeLabel && (
+                            <span className="font-mono font-normal tabular-nums text-slate-300 leading-snug whitespace-nowrap">
                               {startTimeLabel}
-                              <span aria-hidden="true" className="mx-1 font-normal text-[#6e7b8b]">
-                                ·
-                              </span>
-                              {durationLabel}
-                            </>
-                          ) : (
-                            durationLabel
+                            </span>
                           )}
-                        </span>
-                        {rating !== undefined && (
-                          <>
-                            <span aria-hidden="true" className="text-xs text-[#6e7b8b]">
+                          {startTimeLabel && rating !== undefined && (
+                            <span aria-hidden="true" className="text-slate-500">
                               ·
                             </span>
+                          )}
+                          {rating !== undefined && (
                             <span
-                              className={`text-xs font-medium tabular-nums whitespace-nowrap ${
+                              className={`font-normal tabular-nums whitespace-nowrap ${
                                 isAcc ? 'text-[#d68563]' : 'text-[#85ab8e]'
                               }`}
                             >
                               {isAcc ? 'Diff' : 'Effort'} {rating}/5
                             </span>
-                          </>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </li>
                 );
