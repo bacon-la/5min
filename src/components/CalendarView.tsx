@@ -125,7 +125,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           {/* Monthly Calendar Card */}
           <section
             aria-label="Monthly behavioral activation calendar"
-            className="rounded-2xl bg-[#192028] border border-white/[0.08] p-3 sm:p-5 w-full max-w-full overflow-hidden"
+            className="rounded-2xl bg-[#192028] border border-white/[0.08] p-2.5 sm:p-5 w-full max-w-full overflow-hidden"
           >
             {/* Month controls */}
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -207,7 +207,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 text-center">
+            <div className="grid grid-cols-7 gap-[3px] sm:gap-1.5 mb-1.5 text-center">
               {WEEKDAYS.map((day) => (
                 <div key={day} className="text-[11px] font-medium text-[#8492a3] py-1">
                   {day}
@@ -216,7 +216,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Calendar Grid */}
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 w-full">
+            <div className="grid grid-cols-7 gap-[3px] sm:gap-1.5 w-full">
               {cells.map((cell) => {
                 const s = daySummaries[cell.dateKey];
                 const isSelected = selectedDateKey === cell.dateKey;
@@ -261,12 +261,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }${hasNote ? ', has daily note' : ''}${
                       vraylarTaken ? ', Vraylar taken' : ''
                     }`}
-                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-0.5 py-1 sm:p-1.5 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
+                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[3px] py-1 sm:p-1.5 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
                   >
-                    {/* Tier 1: Top row — demoted date & unclipped note icon */}
-                    <div className="flex items-center justify-between w-full px-0.5 sm:px-0 leading-none shrink-0">
+                    {/* Tier 1: Top row — demoted date left, optional Pill + Note icons right */}
+                    <div className="flex items-center justify-between w-full leading-none gap-[2px] shrink-0 min-w-0">
                       <span
-                        className={`text-[10px] font-normal tabular-nums leading-none ${
+                        className={`text-[9.5px] sm:text-[10px] font-normal tracking-tight tabular-nums leading-none shrink-0 ${
                           !cell.inCurrentMonth
                             ? 'text-white/25'
                             : cell.isToday || isSelected
@@ -276,13 +276,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       >
                         {cell.dayNumber}
                       </span>
-                      {hasNote && (
-                        <FileText
-                          className={`w-[11px] h-[11px] sm:w-3 sm:h-3 shrink-0 ${
-                            !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
-                          }`}
-                          aria-hidden="true"
-                        />
+                      {(vraylarTaken || hasNote) && (
+                        <span className="flex items-center justify-end gap-[2px] shrink-0">
+                          {vraylarTaken && (
+                            <Pill
+                              strokeWidth={2}
+                              className={`w-[9.5px] h-[9.5px] sm:w-[10px] sm:h-[10px] shrink-0 ${
+                                !cell.inCurrentMonth ? 'text-amber-100/40' : 'text-amber-100/85'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {hasNote && (
+                            <FileText
+                              className={`w-[9.5px] h-[9.5px] sm:w-[10px] sm:h-[10px] shrink-0 ${
+                                !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
                       )}
                     </div>
 
@@ -302,14 +315,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks + optional tiny Vraylar pill */}
+                    {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks only */}
                     <div
-                      className={`shrink-0 min-h-[14px] flex items-center justify-center gap-0.5 sm:gap-1 w-full ${
+                      className={`shrink-0 flex items-center justify-center gap-1 sm:gap-1.5 w-full ${
                         !cell.inCurrentMonth ? 'opacity-50' : ''
                       }`}
                     >
                       <span
-                        className={`flex h-3 w-3 sm:h-[17px] sm:w-[17px] shrink-0 items-center justify-center rounded-full transition-transform ${
+                        className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 items-center justify-center rounded-full transition-transform ${
                           accEarned
                             ? `bg-[#d68563] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : accPartial
@@ -319,11 +332,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             : 'bg-white/[0.06]'
                         }`}
                       >
-                        {accEarned && <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3.2]" />}
+                        {accEarned && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
                       </span>
 
                       <span
-                        className={`flex h-3 w-3 sm:h-[17px] sm:w-[17px] shrink-0 items-center justify-center rounded-full transition-transform ${
+                        className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 items-center justify-center rounded-full transition-transform ${
                           pleEarned
                             ? `bg-[#85ab8e] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : plePartial
@@ -333,15 +346,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             : 'bg-white/[0.06]'
                         }`}
                       >
-                        {pleEarned && <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3.2]" />}
+                        {pleEarned && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
                       </span>
-
-                      {vraylarTaken && (
-                        <Pill
-                          className="w-2.5 h-2.5 shrink-0 text-amber-100/85"
-                          aria-hidden="true"
-                        />
-                      )}
                     </div>
                   </button>
                 );
