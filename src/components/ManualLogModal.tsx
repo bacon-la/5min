@@ -12,6 +12,7 @@ export interface ManualLogPreset {
   date?: string;
   startedAt?: string;
   fromTimer?: boolean;
+  initialCompletedSubItemIds?: string[];
 }
 
 interface ManualLogModalProps {
@@ -32,6 +33,7 @@ interface ManualLogModalProps {
     moveTaskToLater?: boolean;
     unshelveDate?: string | null;
     startedAt?: string;
+    completedSubItems?: string[];
     fromTimer?: boolean;
   }) => void;
   onStartTimerInstead: (input: {
@@ -177,6 +179,25 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     e.preventDefault();
     if (!canSubmit) return;
     const isMovingToLater = showTaskActionSelector && effectiveTaskAction === 'later';
+
+    let completedSubItems: string[] | undefined;
+    if (
+      preset?.fromTimer &&
+      isAcc &&
+      selectedItem &&
+      preset.sourceItemId &&
+      selectedItem.id === preset.sourceItemId
+    ) {
+      const initialCompletedSet = new Set(preset.initialCompletedSubItemIds ?? []);
+      const newlyCompleted = (selectedItem.subtasks ?? [])
+        .filter((s) => s.completed && !initialCompletedSet.has(s.id))
+        .map((s) => s.text.trim())
+        .filter((text) => text.length > 0);
+      if (newlyCompleted.length > 0) {
+        completedSubItems = newlyCompleted;
+      }
+    }
+
     onSaveLog({
       date,
       category,
@@ -189,6 +210,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
       moveTaskToLater: isMovingToLater,
       unshelveDate: isMovingToLater ? (hasValidUnshelveDate ? unshelveDate : null) : undefined,
       startedAt: preset?.fromTimer ? preset.startedAt : undefined,
+      completedSubItems,
       fromTimer: preset?.fromTimer,
     });
     onClose();

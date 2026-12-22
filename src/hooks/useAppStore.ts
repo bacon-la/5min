@@ -187,6 +187,14 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           typeof item.startedAt === 'string' && !Number.isNaN(Date.parse(item.startedAt))
             ? item.startedAt
             : undefined;
+        const rawCompletedSubItems = Array.isArray(item.completedSubItems)
+          ? item.completedSubItems
+              .filter((s): s is string => typeof s === 'string')
+              .map((s) => s.trim().slice(0, 140))
+              .filter((s) => s.length > 0)
+          : [];
+        const completedSubItems =
+          rawCompletedSubItems.length > 0 ? rawCompletedSubItems : undefined;
         return {
           id: typeof item.id === 'string' && item.id.trim() ? item.id : createId('log'),
           date,
@@ -198,6 +206,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
           sourceItemId: typeof item.sourceItemId === 'string' ? item.sourceItemId : undefined,
           isCompletion: isCompletion ? true : undefined,
           startedAt,
+          completedSubItems,
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
         };
       })
@@ -1217,6 +1226,7 @@ export function useAppStore() {
       unshelveDate?: string | null;
       isCompletion?: boolean;
       startedAt?: string;
+      completedSubItems?: string[];
     }) => {
       const cleanTitle =
         input.title.trim() || (input.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure');
@@ -1239,6 +1249,12 @@ export function useAppStore() {
         typeof input.startedAt === 'string' && !Number.isNaN(Date.parse(input.startedAt))
           ? input.startedAt
           : undefined;
+      const cleanCompletedSubItems = Array.isArray(input.completedSubItems)
+        ? input.completedSubItems
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => s.trim().slice(0, 140))
+            .filter((s) => s.length > 0)
+        : [];
       const nowIso = new Date().toISOString();
       const newLog: ActivityLog = {
         id: createId('log'),
@@ -1251,6 +1267,7 @@ export function useAppStore() {
         sourceItemId: input.sourceItemId,
         isCompletion: isCompletion ? true : undefined,
         startedAt: cleanStartedAt,
+        completedSubItems: cleanCompletedSubItems.length > 0 ? cleanCompletedSubItems : undefined,
         createdAt: nowIso,
       };
       setData((prev) => ({
@@ -1360,19 +1377,27 @@ export function useAppStore() {
   const startTimer = useCallback(
     (input: { category: Category; title?: string; difficulty?: Difficulty; sourceItemId?: string }) => {
       const nowMs = Date.now();
+      const list = input.category === 'accomplishment' ? data.tasks : data.pleasureItems;
+      const linked = input.sourceItemId
+        ? list.find((item) => item.id === input.sourceItemId)
+        : undefined;
+      const initialCompletedSubItemIds = linked
+        ? (linked.subtasks ?? []).filter((s) => s.completed).map((s) => s.id)
+        : [];
       setActiveTimer({
         category: input.category,
         title: input.title?.trim() || undefined,
         difficulty: input.difficulty ?? (input.category === 'pleasure' ? 2 : 3),
         sourceItemId: input.sourceItemId,
         startedAt: new Date(nowMs).toISOString(),
+        initialCompletedSubItemIds,
         segmentStartedAtMs: nowMs,
         accumulatedSeconds: 0,
         isPaused: false,
         fiveMinAlerted: false,
       });
     },
-    []
+    [data.tasks, data.pleasureItems]
   );
 
   const pauseTimer = useCallback(() => {

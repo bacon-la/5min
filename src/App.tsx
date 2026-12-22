@@ -123,6 +123,7 @@ export default function App() {
       minutes,
       date: getTodayKey(),
       startedAt: activeTimer.startedAt,
+      initialCompletedSubItemIds: activeTimer.initialCompletedSubItemIds ?? [],
       fromTimer: true,
     });
   };
@@ -140,6 +141,7 @@ export default function App() {
     unshelveDate?: string | null;
     isCompletion?: boolean;
     startedAt?: string;
+    completedSubItems?: string[];
     fromTimer?: boolean;
   }) => {
     const prevDay = daySummaries[input.date];

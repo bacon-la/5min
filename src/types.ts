@@ -46,6 +46,8 @@ export interface ActivityLog {
   isCompletion?: boolean;
   /** Optional ISO timestamp when the timed session started */
   startedAt?: string;
+  /** Plain-text labels of sub-items newly completed during this timed session */
+  completedSubItems?: string[];
   createdAt: string;
 }
 
@@ -80,6 +82,8 @@ export interface ActiveTimer {
   sourceItemId?: string;
   /** ISO timestamp when this timer session first started */
   startedAt?: string;
+  /** Snapshot of sub-item IDs already completed before this timer session started */
+  initialCompletedSubItemIds?: string[];
   /** Epoch ms when the current running segment started */
   segmentStartedAtMs: number;
   /** Seconds accumulated before the current running segment */

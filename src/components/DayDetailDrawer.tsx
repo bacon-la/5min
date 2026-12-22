@@ -209,7 +209,27 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                         </button>
                       </div>
 
-                      {/* Line 2 (Optional): Session Note */}
+                      {/* Completed Sub-Items (only rendered when 1+ sub-items were completed in this session) */}
+                      {log.completedSubItems && log.completedSubItems.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 w-full max-w-full min-w-0">
+                          {log.completedSubItems.map((subLabel, subIdx) => (
+                            <li
+                              key={`${log.id}-sub-${subIdx}`}
+                              className="text-xs text-slate-300/85 leading-snug break-words [overflow-wrap:anywhere] flex items-start gap-1.5 min-w-0"
+                            >
+                              <Check
+                                className="w-3 h-3 text-[#d68563] opacity-80 shrink-0 mt-0.5 stroke-[2.5]"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                                {subLabel}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {/* Optional Session Note */}
                       {log.note && (
                         <p className="mt-0.5 text-xs text-slate-400 leading-relaxed break-words [overflow-wrap:anywhere]">
                           {log.note}
