@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { FileText } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { ActivityLog, ENERGY_LABELS, EnergyScore, MOOD_LABELS, MoodScore } from '../types';
 import {
@@ -9,6 +10,7 @@ import {
   getTodayKey,
   getWeekStartKey,
 } from '../utils/dates';
+import { WeeklyReportModal } from './WeeklyReportModal';
 
 interface StatsViewProps {
   logs: ActivityLog[];
@@ -57,6 +59,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const [moodRange, setMoodRange] = useState<14 | 30>(14);
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(5);
   const [selectedMoodIndex, setSelectedMoodIndex] = useState<number | null>(null);
+  const [weeklyReportOpen, setWeeklyReportOpen] = useState(false);
 
   const todayKey = getTodayKey();
 
@@ -314,6 +317,23 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+      {/* Stats Top Bar with Weekly Report Entry Point */}
+      <div className="flex items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold text-[#f2f4f7] tracking-tight truncate">
+            Stats &amp; Trends
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setWeeklyReportOpen(true)}
+          className="min-h-[40px] px-3.5 rounded-xl bg-[#192028] border border-white/[0.12] text-xs sm:text-sm font-semibold text-[#f2f4f7] hover:bg-[#212a34] hover:border-white/[0.2] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        >
+          <FileText className="w-4 h-4 text-[#7cbce6] shrink-0" aria-hidden="true" />
+          <span>Weekly Report</span>
+        </button>
+      </div>
+
       {/* Top Weekly Snapshot Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 min-w-0">
@@ -959,6 +979,15 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </svg>
         </div>
       </section>
+
+      <WeeklyReportModal
+        open={weeklyReportOpen}
+        onClose={() => setWeeklyReportOpen(false)}
+        logs={logs}
+        moods={moods}
+        energy={energy}
+        sleepHours={sleepHours}
+      />
     </div>
   );
 };
