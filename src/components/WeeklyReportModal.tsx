@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Copy, X } from 'lucide-react';
 import { ActivityLog, Category, EnergyScore, MoodScore } from '../types';
 import {
   addDays,
@@ -9,6 +9,11 @@ import {
   getTodayKey,
   parseDateKey,
 } from '../utils/dates';
+
+const WEEKDAY_ARRIVAL_STORAGE_KEY = 'fivemin_weekday_arrival';
+const DEFAULT_WEEKDAY_ARRIVAL = '14:30';
+const LAUNCH_WINDOW_MINUTES = 90;
+const LOGICAL_DAY_CUTOFF_MINUTES = 5 * 60; // 5:00 AM
 
 interface WeeklyReportModalProps {
   open: boolean;
@@ -48,14 +53,31 @@ interface MoodSplitComparison {
   right: MoodSplitBucket;
 }
 
-interface TimeOfDayBucket {
-  id: 'morning' | 'afternoon' | 'evening';
-  label: string;
-  rangeHint: string;
-  accCount: number;
-  pleCount: number;
-  totalCount: number;
-  pct: number;
+interface TimelineDot {
+  id: string;
+  dateKey: string;
+  dayLabel: string;
+  category: Category;
+  title: string;
+  logicalMinutes: number;
+  timeLabel: string;
+  isFirst: boolean;
+}
+
+interface TimelineDayRow {
+  dateKey: string;
+  dayLabel: string;
+  isWeekend: boolean;
+  dots: TimelineDot[];
+  firstStartMins: number | null;
+  totalSessionsCount: number;
+}
+
+interface EarlyLateGroupStats {
+  dayCount: number;
+  avgSessions: number;
+  avgMood: number | null;
+  moodDays: number;
 }
 
 interface CompletedSubItemEntry {
@@ -64,6 +86,89 @@ interface CompletedSubItemEntry {
   taskTitle: string;
   date: string;
   sortKey: string;
+}
+
+function readStoredWeekdayArrival(): string {
+  try {
+    const raw = window.localStorage.getItem(WEEKDAY_ARRIVAL_STORAGE_KEY);
+    if (raw && /^\d{2}:\d{2}$/.test(raw)) {
+      const [h, m] = raw.split(':').map(Number);
+      if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        return raw;
+      }
+    }
+  } catch {
+    // Ignore storage read failures
+  }
+  return DEFAULT_WEEKDAY_ARRIVAL;
+}
+
+function parseTimeToLogicalMinutes(hhmm: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  const h = match ? Number(match[1]) : 14;
+  const m = match ? Number(match[2]) : 30;
+  const raw = h * 60 + m;
+  return raw < LOGICAL_DAY_CUTOFF_MINUTES ? raw + 24 * 60 : raw;
+}
+
+function dateToLogicalMinutes(date: Date): number {
+  const raw = date.getHours() * 60 + date.getMinutes();
+  return raw < LOGICAL_DAY_CUTOFF_MINUTES ? raw + 24 * 60 : raw;
+}
+
+function formatShortClock(logicalMinutes: number): string {
+  const wrapped = ((Math.round(logicalMinutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  const suffix = h24 >= 12 ? 'p' : 'a';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return m === 0 ? `${h12}${suffix}` : `${h12}:${String(m).padStart(2, '0')}${suffix}`;
+}
+
+function formatFull12hClock(logicalMinutes: number): string {
+  const wrapped = ((Math.round(logicalMinutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function formatMinutesDelta(deltaMins: number | null): {
+  text: string;
+  tone: 'earlier' | 'later' | 'same' | 'none';
+} {
+  if (deltaMins === null || !Number.isFinite(deltaMins)) {
+    return { text: '—', tone: 'none' };
+  }
+  const rounded = Math.round(deltaMins);
+  if (Math.abs(rounded) < 1) {
+    return { text: 'same', tone: 'same' };
+  }
+  const abs = Math.abs(rounded);
+  const dur = formatCompactDuration(abs);
+  if (rounded < 0) {
+    return { text: `-${dur} earlier`, tone: 'earlier' };
+  }
+  return { text: `+${dur} later`, tone: 'later' };
+}
+
+function computeMedian(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function isWeekendDateKey(dateKey: string): boolean {
+  const dow = parseDateKey(dateKey).getDay();
+  return dow === 0 || dow === 6;
+}
+
+function getShortWeekdayLabel(dateKey: string): string {
+  return parseDateKey(dateKey).toLocaleDateString('en-US', { weekday: 'short' });
 }
 
 function getDateWindow(endDateKey: string, length: number): string[] {
@@ -223,9 +328,26 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
   const [showAllPle, setShowAllPle] = useState(false);
   const [showDeeperPatterns, setShowDeeperPatterns] = useState(true);
   const [showSubItemsList, setShowSubItemsList] = useState(false);
+  const [weekdayArrival, setWeekdayArrival] = useState<string>(() =>
+    readStoredWeekdayArrival()
+  );
+  const [editingArrival, setEditingArrival] = useState(false);
+  const [selectedDot, setSelectedDot] = useState<TimelineDot | null>(null);
   const [copied, setCopied] = useState(false);
 
   const todayKey = getTodayKey();
+
+  const handleUpdateWeekdayArrival = (nextVal: string) => {
+    if (!/^\d{2}:\d{2}$/.test(nextVal)) return;
+    const [h, m] = nextVal.split(':').map(Number);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return;
+    setWeekdayArrival(nextVal);
+    try {
+      window.localStorage.setItem(WEEKDAY_ARRIVAL_STORAGE_KEY, nextVal);
+    } catch {
+      // Ignore storage write failures
+    }
+  };
 
   // Reset to current rolling 7-day window whenever modal opens
   useEffect(() => {
@@ -235,6 +357,8 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     setShowAllPle(false);
     setShowDeeperPatterns(true);
     setShowSubItemsList(false);
+    setEditingArrival(false);
+    setSelectedDot(null);
     setCopied(false);
 
     const prevOverflow = document.body.style.overflow;
@@ -261,6 +385,10 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
   );
   const startDateKey = useMemo(() => addDays(endDateKey, -6), [endDateKey]);
   const priorEndDateKey = useMemo(() => addDays(endDateKey, -7), [endDateKey]);
+  const priorStartDateKey = useMemo(
+    () => addDays(priorEndDateKey, -6),
+    [priorEndDateKey]
+  );
 
   const currentKeys = useMemo(() => getDateWindow(endDateKey, 7), [endDateKey]);
   const priorKeys = useMemo(
@@ -353,12 +481,18 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     let pleModCount = 0;
     let pleChallengingCount = 0;
 
-    // --- Deeper Patterns: 3. Time-of-Day Distribution ---
-    const todCounts = {
-      morning: { acc: 0, ple: 0 },
-      afternoon: { acc: 0, ple: 0 },
-      evening: { acc: 0, ple: 0 },
-    };
+    // --- Deeper Patterns: 3. Time of Day & Start Momentum ---
+    const arrivalLogicalMins = parseTimeToLogicalMinutes(weekdayArrival);
+    const launchCutoffMins = arrivalLogicalMins + LAUNCH_WINDOW_MINUTES;
+    const eveningCutoffMins = launchCutoffMins + 180; // default 7:00 PM when Home is 2:30 PM
+
+    const dayAllSessionCounts = new Map<string, number>();
+    const dayTimedDots = new Map<string, TimelineDot[]>();
+    for (const dk of currentKeys) {
+      dayAllSessionCounts.set(dk, 0);
+      dayTimedDots.set(dk, []);
+    }
+
     let todTimedTotal = 0;
     let todUntimedTotal = 0;
 
@@ -367,6 +501,11 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     let subItemSessionCount = 0;
 
     for (const log of windowLogs) {
+      dayAllSessionCounts.set(
+        log.date,
+        (dayAllSessionCounts.get(log.date) ?? 0) + 1
+      );
+
       const hasRating =
         typeof log.difficulty === 'number' &&
         Number.isFinite(log.difficulty) &&
@@ -407,21 +546,22 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
         }
       }
 
-      // Time-of-day bucketing (exclude untimed / backdated entries)
+      // Timed start extraction (exclude untimed / backdated entries)
       const startDate = getLogStartDate(log);
-      if (startDate) {
-        const hour = startDate.getHours();
-        const bucketKey =
-          hour >= 5 && hour <= 11
-            ? 'morning'
-            : hour >= 12 && hour <= 16
-            ? 'afternoon'
-            : 'evening';
-        if (log.category === 'accomplishment') {
-          todCounts[bucketKey].acc += 1;
-        } else {
-          todCounts[bucketKey].ple += 1;
-        }
+      if (startDate && dayTimedDots.has(log.date)) {
+        const logicalMins = dateToLogicalMinutes(startDate);
+        dayTimedDots.get(log.date)!.push({
+          id: log.id,
+          dateKey: log.date,
+          dayLabel: getShortWeekdayLabel(log.date),
+          category: log.category,
+          title:
+            log.title.trim() ||
+            (log.category === 'accomplishment' ? 'Accomplishment' : 'Pleasure'),
+          logicalMinutes: logicalMins,
+          timeLabel: formatFull12hClock(logicalMins),
+          isFirst: false,
+        });
         todTimedTotal += 1;
       } else {
         todUntimedTotal += 1;
@@ -454,6 +594,146 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     }
 
     completedSubItemEntries.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+
+    // Build chronological 7-day timeline rows & current-window first-start stats
+    const timelineRows: TimelineDayRow[] = [];
+    const currWeekdayFirstStarts: number[] = [];
+    const currWeekendFirstStarts: number[] = [];
+    let totalWeekdaysInWindow = 0;
+    let weekdayLaunchWindowCount = 0;
+    let weekdayTimedDaysCount = 0;
+
+    let preArrivalCount = 0;
+    let launchBucketCount = 0;
+    let midEveningCount = 0;
+    let lateEveningCount = 0;
+
+    const earlyWeekdayRows: TimelineDayRow[] = [];
+    const laterWeekdayRows: TimelineDayRow[] = [];
+
+    let minPlottedMins = 7 * 60; // 7:00 AM default left bound
+    let maxPlottedMins = 23 * 60; // 11:00 PM default right bound
+
+    for (const dk of currentKeys) {
+      const weekend = isWeekendDateKey(dk);
+      if (!weekend) totalWeekdaysInWindow += 1;
+      const dots = (dayTimedDots.get(dk) ?? []).sort(
+        (a, b) => a.logicalMinutes - b.logicalMinutes
+      );
+      if (dots.length > 0) {
+        dots[0].isFirst = true;
+        for (const d of dots) {
+          if (d.logicalMinutes < minPlottedMins) minPlottedMins = d.logicalMinutes;
+          if (d.logicalMinutes > maxPlottedMins) maxPlottedMins = d.logicalMinutes;
+        }
+      }
+      const firstStartMins = dots.length > 0 ? dots[0].logicalMinutes : null;
+      const row: TimelineDayRow = {
+        dateKey: dk,
+        dayLabel: getShortWeekdayLabel(dk),
+        isWeekend: weekend,
+        dots,
+        firstStartMins,
+        totalSessionsCount: dayAllSessionCounts.get(dk) ?? 0,
+      };
+      timelineRows.push(row);
+
+      if (firstStartMins !== null) {
+        if (weekend) {
+          currWeekendFirstStarts.push(firstStartMins);
+        } else {
+          currWeekdayFirstStarts.push(firstStartMins);
+          weekdayTimedDaysCount += 1;
+          if (firstStartMins < launchCutoffMins) {
+            weekdayLaunchWindowCount += 1;
+            earlyWeekdayRows.push(row);
+          } else {
+            laterWeekdayRows.push(row);
+          }
+        }
+
+        if (firstStartMins < arrivalLogicalMins) preArrivalCount += 1;
+        else if (firstStartMins < launchCutoffMins) launchBucketCount += 1;
+        else if (firstStartMins < eveningCutoffMins) midEveningCount += 1;
+        else lateEveningCount += 1;
+      }
+    }
+
+    // Ensure axis bounds cleanly include default 7a-11p, arrival line, and any early/late sessions
+    const axisMinMins = Math.max(
+      LOGICAL_DAY_CUTOFF_MINUTES,
+      Math.floor(Math.min(7 * 60, minPlottedMins, arrivalLogicalMins) / 60) * 60
+    );
+    const axisMaxMins = Math.min(
+      29 * 60,
+      Math.ceil(Math.max(23 * 60, maxPlottedMins, arrivalLogicalMins + 60) / 60) * 60
+    );
+
+    // Prior 7-day window first-start medians (Mon–Fri vs prior Mon–Fri; Sat–Sun vs prior Sat–Sun)
+    const priorWindowLogs = logs.filter(
+      (l) => l.date >= priorStartDateKey && l.date <= priorEndDateKey
+    );
+    const priorDayEarliest = new Map<string, number>();
+    for (const log of priorWindowLogs) {
+      const startDate = getLogStartDate(log);
+      if (!startDate) continue;
+      const lm = dateToLogicalMinutes(startDate);
+      const prev = priorDayEarliest.get(log.date);
+      if (prev === undefined || lm < prev) {
+        priorDayEarliest.set(log.date, lm);
+      }
+    }
+    const priorWeekdayFirstStarts: number[] = [];
+    const priorWeekendFirstStarts: number[] = [];
+    for (const dk of priorKeys) {
+      const earliest = priorDayEarliest.get(dk);
+      if (earliest === undefined) continue;
+      if (isWeekendDateKey(dk)) priorWeekendFirstStarts.push(earliest);
+      else priorWeekdayFirstStarts.push(earliest);
+    }
+
+    const weekdayMedianMins = computeMedian(currWeekdayFirstStarts);
+    const priorWeekdayMedianMins = computeMedian(priorWeekdayFirstStarts);
+    const weekdayDeltaMins =
+      weekdayMedianMins !== null && priorWeekdayMedianMins !== null
+        ? Math.round(weekdayMedianMins - priorWeekdayMedianMins)
+        : null;
+
+    const weekendMedianMins = computeMedian(currWeekendFirstStarts);
+    const priorWeekendMedianMins = computeMedian(priorWeekendFirstStarts);
+    const weekendDeltaMins =
+      weekendMedianMins !== null && priorWeekendMedianMins !== null
+        ? Math.round(weekendMedianMins - priorWeekendMedianMins)
+        : null;
+
+    // Early vs. Later weekday payoff (guard: >= 2 days in both groups)
+    const buildEarlyLateStats = (rows: TimelineDayRow[]): EarlyLateGroupStats => {
+      const totalSess = rows.reduce((sum, r) => sum + r.totalSessionsCount, 0);
+      const moodVals: number[] = [];
+      for (const r of rows) {
+        const m = moods[r.dateKey];
+        if (typeof m === 'number' && Number.isFinite(m)) {
+          moodVals.push(m);
+        }
+      }
+      return {
+        dayCount: rows.length,
+        avgSessions: totalSess / rows.length,
+        avgMood:
+          moodVals.length > 0
+            ? moodVals.reduce((s, v) => s + v, 0) / moodVals.length
+            : null,
+        moodDays: moodVals.length,
+      };
+    };
+
+    const earlyVsLaterWeekday =
+      earlyWeekdayRows.length >= 2 && laterWeekdayRows.length >= 2
+        ? {
+            early: buildEarlyLateStats(earlyWeekdayRows),
+            later: buildEarlyLateStats(laterWeekdayRows),
+          }
+        : null;
 
     // --- Deeper Patterns: 2. Simple Split Comparisons (Small-Sample Guard >= 2 per bucket) ---
     const sleepLowMoods: number[] = [];
@@ -498,55 +778,6 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
           }
         : null;
 
-    const timeOfDayBuckets: TimeOfDayBucket[] = [
-      {
-        id: 'morning',
-        label: 'Morning',
-        rangeHint: '5a–12p',
-        accCount: todCounts.morning.acc,
-        pleCount: todCounts.morning.ple,
-        totalCount: todCounts.morning.acc + todCounts.morning.ple,
-        pct:
-          todTimedTotal > 0
-            ? Math.round(
-                ((todCounts.morning.acc + todCounts.morning.ple) / todTimedTotal) *
-                  100
-              )
-            : 0,
-      },
-      {
-        id: 'afternoon',
-        label: 'Afternoon',
-        rangeHint: '12p–5p',
-        accCount: todCounts.afternoon.acc,
-        pleCount: todCounts.afternoon.ple,
-        totalCount: todCounts.afternoon.acc + todCounts.afternoon.ple,
-        pct:
-          todTimedTotal > 0
-            ? Math.round(
-                ((todCounts.afternoon.acc + todCounts.afternoon.ple) /
-                  todTimedTotal) *
-                  100
-              )
-            : 0,
-      },
-      {
-        id: 'evening',
-        label: 'Evening / Night',
-        rangeHint: '5p–5a',
-        accCount: todCounts.evening.acc,
-        pleCount: todCounts.evening.ple,
-        totalCount: todCounts.evening.acc + todCounts.evening.ple,
-        pct:
-          todTimedTotal > 0
-            ? Math.round(
-                ((todCounts.evening.acc + todCounts.evening.ple) / todTimedTotal) *
-                  100
-              )
-            : 0,
-      },
-    ];
-
     return {
       mood: moodSummary,
       energy: energySummary,
@@ -578,14 +809,48 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
         pleChallengingCount,
         sleepMoodSplit,
         pleasureMoodSplit,
-        timeOfDayBuckets,
-        todTimedTotal,
-        todUntimedTotal,
+        momentum: {
+          arrivalLogicalMins,
+          launchCutoffMins,
+          eveningCutoffMins,
+          axisMinMins,
+          axisMaxMins,
+          timelineRows,
+          todTimedTotal,
+          todUntimedTotal,
+          weekdayMedianMins,
+          weekdayDeltaMins,
+          weekdayTimedDaysCount,
+          totalWeekdaysInWindow,
+          weekdayLaunchWindowCount,
+          weekendMedianMins,
+          weekendDeltaMins,
+          weekendTimedDaysCount: currWeekendFirstStarts.length,
+          firstStartCounts: {
+            preArrival: preArrivalCount,
+            launchWindow: launchBucketCount,
+            midEvening: midEveningCount,
+            lateEvening: lateEveningCount,
+          },
+          earlyVsLaterWeekday,
+        },
         completedSubItemEntries,
         subItemSessionCount,
       },
     };
-  }, [currentKeys, priorKeys, moods, energy, sleepHours, logs, startDateKey, endDateKey]);
+  }, [
+    currentKeys,
+    priorKeys,
+    moods,
+    energy,
+    sleepHours,
+    logs,
+    startDateKey,
+    endDateKey,
+    priorStartDateKey,
+    priorEndDateKey,
+    weekdayArrival,
+  ]);
 
   const buildPlainTextSummary = (): string => {
     const lines: string[] = [];
@@ -685,17 +950,44 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
         `- Mood by Pleasure: ${p.leftLabel} ${p.left.avg.toFixed(1)} (${p.left.count}d) vs. ${p.rightLabel} ${p.right.avg.toFixed(1)} (${p.right.count}d)`
       );
     }
-    if (deeper.todTimedTotal > 0) {
+    const mom = deeper.momentum;
+    if (mom.todTimedTotal > 0) {
+      const arrivalShort = formatShortClock(mom.arrivalLogicalMins);
+      const launchShort = formatShortClock(mom.launchCutoffMins);
+      const launchFull = formatFull12hClock(mom.launchCutoffMins);
+      const eveningShort = formatShortClock(mom.eveningCutoffMins);
+
+      if (mom.weekdayMedianMins !== null) {
+        const wdDelta = formatMinutesDelta(mom.weekdayDeltaMins);
+        const wdDeltaPart =
+          wdDelta.tone !== 'none' ? ` (${wdDelta.text} vs prior 7d)` : '';
+        deeperLines.push(
+          `- Weekday First Start: ${formatFull12hClock(mom.weekdayMedianMins)}${wdDeltaPart} · ≤${launchFull}: ${mom.weekdayLaunchWindowCount}/${mom.totalWeekdaysInWindow}`
+        );
+      }
+      if (mom.weekendMedianMins !== null) {
+        const weDelta = formatMinutesDelta(mom.weekendDeltaMins);
+        const weDeltaPart =
+          weDelta.tone !== 'none' ? ` (${weDelta.text} vs prior 7d)` : '';
+        deeperLines.push(
+          `- Weekend First Start: ${formatFull12hClock(mom.weekendMedianMins)}${weDeltaPart}`
+        );
+      }
       const untimedNote =
-        deeper.todUntimedTotal > 0
-          ? `, ${deeper.todUntimedTotal} untimed excluded`
-          : '';
-      const bucketSummary = deeper.timeOfDayBuckets
-        .map((b) => `${b.label} ${b.totalCount} (${b.pct}%)`)
-        .join(' · ');
+        mom.todUntimedTotal > 0 ? ` (${mom.todUntimedTotal} untimed excluded)` : '';
       deeperLines.push(
-        `- Time of Day (${deeper.todTimedTotal} timed${untimedNote}): ${bucketSummary}`
+        `- First Starts: Pre-${arrivalShort}: ${mom.firstStartCounts.preArrival} · ${arrivalShort}–${launchShort}: ${mom.firstStartCounts.launchWindow} · ${launchShort}–${eveningShort}: ${mom.firstStartCounts.midEvening} · ${eveningShort}+: ${mom.firstStartCounts.lateEvening}${untimedNote}`
       );
+      if (mom.earlyVsLaterWeekday) {
+        const { early, later } = mom.earlyVsLaterWeekday;
+        const moodPart =
+          early.avgMood !== null && later.avgMood !== null
+            ? ` · Mood ${early.avgMood.toFixed(1)} vs ${later.avgMood.toFixed(1)}`
+            : '';
+        deeperLines.push(
+          `- Weekday Early (<${launchFull}) vs Later: ${early.avgSessions.toFixed(1)} vs ${later.avgSessions.toFixed(1)} sessions/day${moodPart}`
+        );
+      }
     }
     if (deeper.completedSubItemEntries.length > 0) {
       const n = deeper.completedSubItemEntries.length;
@@ -791,6 +1083,7 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
     setShowAllAcc(false);
     setShowAllPle(false);
     setShowSubItemsList(false);
+    setSelectedDot(null);
   };
 
   return (
@@ -1296,107 +1589,511 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({
                   )}
                 </div>
 
-                {/* 5C. Time-of-Day Distribution */}
-                <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2.5 w-full max-w-full min-w-0">
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5] truncate">
-                      Time of Day
-                    </h4>
-                    {report.deeper.todTimedTotal > 0 && (
-                      <div className="flex items-center gap-2.5 text-[10px] text-[#8492a3] shrink-0">
-                        <span className="inline-flex items-center gap-1">
-                          <span
-                            className="h-2 w-2 rounded-[2px] bg-[#d68563]"
-                            aria-hidden="true"
-                          />
-                          <span>Acc</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span
-                            className="h-2 w-2 rounded-[2px] bg-[#85ab8e]"
-                            aria-hidden="true"
-                          />
-                          <span>Ple</span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                {/* 5C. Time of Day & Start Momentum */}
+                {(() => {
+                  const mom = report.deeper.momentum;
+                  const arrivalShort = formatShortClock(mom.arrivalLogicalMins);
+                  const launchShort = formatShortClock(mom.launchCutoffMins);
+                  const launchFull = formatFull12hClock(mom.launchCutoffMins);
+                  const eveningShort = formatShortClock(mom.eveningCutoffMins);
 
-                  {report.deeper.todTimedTotal === 0 ? (
-                    <p className="text-[11px] text-[#8492a3]">
-                      No timestamped sessions this period.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="space-y-2">
-                        {report.deeper.timeOfDayBuckets.map((bucket) => {
-                          const accWidth =
-                            report.deeper.todTimedTotal > 0
-                              ? (bucket.accCount / report.deeper.todTimedTotal) * 100
-                              : 0;
-                          const pleWidth =
-                            report.deeper.todTimedTotal > 0
-                              ? (bucket.pleCount / report.deeper.todTimedTotal) * 100
-                              : 0;
-                          return (
-                            <div key={bucket.id} className="space-y-1 min-w-0">
-                              <div className="flex items-baseline justify-between gap-2 text-xs min-w-0">
-                                <span className="text-[#c7d0db] truncate">
-                                  {bucket.label}{' '}
-                                  <span className="text-[10px] text-[#6e7b8b]">
-                                    ({bucket.rangeHint})
-                                  </span>
-                                </span>
-                                <span className="font-mono text-[11px] text-[#c7d0db] tabular-nums whitespace-nowrap shrink-0">
-                                  {bucket.totalCount}{' '}
-                                  <span className="text-[#8492a3]">({bucket.pct}%)</span>
-                                </span>
-                              </div>
-                              <div
-                                className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden"
-                                aria-hidden="true"
+                  const wdDelta = formatMinutesDelta(mom.weekdayDeltaMins);
+                  const weDelta = formatMinutesDelta(mom.weekendDeltaMins);
+                  const deltaColorClass = (tone: 'earlier' | 'later' | 'same' | 'none') =>
+                    tone === 'earlier'
+                      ? 'text-[#85ab8e]'
+                      : tone === 'later'
+                      ? 'text-[#d68563]'
+                      : 'text-[#8492a3]';
+
+                  const svgW = 260;
+                  const padX = 8;
+                  const plotW = svgW - padX * 2;
+                  const spanMins = Math.max(60, mom.axisMaxMins - mom.axisMinMins);
+                  const xForMins = (mins: number) =>
+                    padX +
+                    ((Math.max(mom.axisMinMins, Math.min(mom.axisMaxMins, mins)) -
+                      mom.axisMinMins) /
+                      spanMins) *
+                      plotW;
+
+                  const homeX = xForMins(mom.arrivalLogicalMins);
+
+                  // Build non-overlapping top axis ticks anchored around Home time
+                  const baseTickMins = [8 * 60, 12 * 60, 18 * 60, 22 * 60];
+                  if (mom.axisMaxMins > 23 * 60) {
+                    baseTickMins.push(24 * 60);
+                  }
+                  const axisTicks: { mins: number; label: string; isHome: boolean }[] = [
+                    {
+                      mins: mom.arrivalLogicalMins,
+                      label: arrivalShort,
+                      isHome: true,
+                    },
+                    ...baseTickMins
+                      .filter(
+                        (m) =>
+                          m >= mom.axisMinMins &&
+                          m <= mom.axisMaxMins &&
+                          Math.abs(m - mom.arrivalLogicalMins) >= 75
+                      )
+                      .map((m) => ({
+                        mins: m,
+                        label: formatShortClock(m),
+                        isHome: false,
+                      })),
+                  ].sort((a, b) => a.mins - b.mins);
+
+                  const missingWeekdayTimes =
+                    mom.totalWeekdaysInWindow - mom.weekdayTimedDaysCount;
+
+                  return (
+                    <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 space-y-2.5 w-full max-w-full min-w-0">
+                      {/* Card Header + Configurable Home Anchor Chip */}
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa6b5] truncate">
+                          Time of Day &amp; Start Momentum
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setEditingArrival((v) => !v)}
+                          aria-expanded={editingArrival}
+                          title="Adjust weekday arrival home time"
+                          className={`min-h-[26px] px-2 rounded-lg border text-[11px] font-medium tabular-nums inline-flex items-center gap-1 transition whitespace-nowrap shrink-0 ${
+                            editingArrival
+                              ? 'bg-[#212a34] border-white/[0.2] text-[#f2f4f7]'
+                              : 'bg-[#192028] border-white/[0.1] text-[#c7d0db] hover:border-white/[0.18] hover:text-[#f2f4f7]'
+                          }`}
+                        >
+                          <Clock className="w-3 h-3 text-[#8492a3] shrink-0" aria-hidden="true" />
+                          <span>Home: {arrivalShort}</span>
+                        </button>
+                      </div>
+
+                      {/* Lightweight Inline Arrival Time Editor */}
+                      {editingArrival && (
+                        <div className="rounded-lg bg-[#192028] border border-white/[0.1] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                          <label
+                            htmlFor="weekly-report-weekday-arrival"
+                            className="text-[11px] text-[#9aa6b5] whitespace-nowrap"
+                          >
+                            Weekday home time
+                          </label>
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            <input
+                              id="weekly-report-weekday-arrival"
+                              type="time"
+                              value={weekdayArrival}
+                              onChange={(e) => handleUpdateWeekdayArrival(e.target.value)}
+                              className="h-8 rounded-lg bg-[#12161b] border border-white/[0.14] px-2 text-xs text-[#f2f4f7] font-mono tabular-nums [color-scheme:dark]"
+                            />
+                            {weekdayArrival !== DEFAULT_WEEKDAY_ARRIVAL && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateWeekdayArrival(DEFAULT_WEEKDAY_ARRIVAL)
+                                }
+                                className="h-8 px-2 rounded-lg bg-[#12161b] border border-white/[0.1] text-[11px] text-[#9aa6b5] hover:text-[#f2f4f7] transition whitespace-nowrap"
                               >
-                                {bucket.totalCount > 0 && (
-                                  <svg
-                                    viewBox="0 0 100 6"
-                                    preserveAspectRatio="none"
-                                    className="h-full w-full block"
+                                Reset
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingArrival(false)}
+                              className="h-8 px-2.5 rounded-lg bg-[#3d88ba] text-[11px] font-semibold text-white hover:bg-[#4996ca] transition whitespace-nowrap"
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Weekday vs. Weekend First-Start KPIs */}
+                      <div className="grid grid-cols-2 gap-2 w-full max-w-full">
+                        <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-0.5">
+                          <div className="flex items-baseline justify-between gap-1 min-w-0">
+                            <span className="text-[11px] font-medium text-[#9aa6b5] truncate">
+                              Weekdays
+                            </span>
+                            <span className="text-[10px] text-[#6e7b8b] shrink-0">Mon–Fri</span>
+                          </div>
+                          <p className="font-mono text-sm sm:text-base font-semibold text-[#f2f4f7] tabular-nums leading-tight">
+                            {mom.weekdayMedianMins !== null
+                              ? formatFull12hClock(mom.weekdayMedianMins)
+                              : '—'}
+                          </p>
+                          <p
+                            className={`text-[10px] tabular-nums leading-tight truncate ${deltaColorClass(
+                              wdDelta.tone
+                            )}`}
+                          >
+                            {wdDelta.tone !== 'none' ? wdDelta.text : 'Median 1st start'}
+                          </p>
+                          <p className="pt-0.5 text-[10px] text-[#9aa6b5] tabular-nums leading-tight truncate">
+                            ≤{launchFull}:{' '}
+                            <span className="text-[#f2f4f7] font-medium">
+                              {mom.weekdayLaunchWindowCount}/{mom.totalWeekdaysInWindow}
+                            </span>{' '}
+                            wkdys
+                            {missingWeekdayTimes > 0 && (
+                              <span className="text-[#6e7b8b]">
+                                {' '}
+                                ({missingWeekdayTimes} no time)
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2.5 min-w-0 space-y-0.5">
+                          <div className="flex items-baseline justify-between gap-1 min-w-0">
+                            <span className="text-[11px] font-medium text-[#c4b5fd] truncate">
+                              Weekends
+                            </span>
+                            <span className="text-[10px] text-[#6e7b8b] shrink-0">Sat–Sun</span>
+                          </div>
+                          <p className="font-mono text-sm sm:text-base font-semibold text-[#f2f4f7] tabular-nums leading-tight">
+                            {mom.weekendMedianMins !== null
+                              ? formatFull12hClock(mom.weekendMedianMins)
+                              : '—'}
+                          </p>
+                          <p
+                            className={`text-[10px] tabular-nums leading-tight truncate ${deltaColorClass(
+                              weDelta.tone
+                            )}`}
+                          >
+                            {weDelta.tone !== 'none' ? weDelta.text : 'Median 1st start'}
+                          </p>
+                          <p className="pt-0.5 text-[10px] text-[#8492a3] tabular-nums leading-tight truncate">
+                            {mom.weekendTimedDaysCount}/2 days timed
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Compact 7-Day First-Start Timeline Strip */}
+                      <div className="space-y-1 w-full max-w-full min-w-0 pt-0.5">
+                        {/* Legend & Tick Labels */}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-9 shrink-0 flex items-center gap-1" aria-hidden="true">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#d68563]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#85ab8e]" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <svg
+                              viewBox={`0 0 ${svgW} 14`}
+                              className="w-full h-3.5 block"
+                              aria-hidden="true"
+                            >
+                              {axisTicks.map((tick) => {
+                                const tx = xForMins(tick.mins);
+                                const anchor =
+                                  tx < padX + 16
+                                    ? 'start'
+                                    : tx > svgW - padX - 16
+                                    ? 'end'
+                                    : 'middle';
+                                return (
+                                  <text
+                                    key={`${tick.mins}-${tick.isHome}`}
+                                    x={tx}
+                                    y="11"
+                                    textAnchor={anchor}
+                                    fontSize="9"
+                                    fill={tick.isHome ? '#c7d0db' : '#6e7b8b'}
+                                    fontWeight={tick.isHome ? '600' : '400'}
                                   >
-                                    {accWidth > 0 && (
-                                      <rect
-                                        x="0"
-                                        y="0"
-                                        width={accWidth}
-                                        height="6"
-                                        fill="#d68563"
+                                    {tick.label}
+                                  </text>
+                                );
+                              })}
+                            </svg>
+                          </div>
+                        </div>
+
+                        {/* 7 Chronological Day Rows */}
+                        <div className="space-y-0.5">
+                          {mom.timelineRows.map((row) => {
+                            // Draw non-first dots first, then first/selected on top
+                            const orderedDots = [...row.dots].sort((a, b) => {
+                              const aPri =
+                                (selectedDot?.id === a.id ? 2 : 0) + (a.isFirst ? 1 : 0);
+                              const bPri =
+                                (selectedDot?.id === b.id ? 2 : 0) + (b.isFirst ? 1 : 0);
+                              return aPri - bPri;
+                            });
+
+                            return (
+                              <div
+                                key={row.dateKey}
+                                className="flex items-center gap-2 min-w-0"
+                              >
+                                <span
+                                  className={`w-9 shrink-0 text-[10px] leading-tight text-center tabular-nums ${
+                                    row.isWeekend
+                                      ? 'italic font-medium text-[#c4b5fd]/85 bg-[#c4b5fd]/[0.08] rounded py-0.5'
+                                      : 'font-medium text-[#9aa6b5]'
+                                  }`}
+                                >
+                                  {row.dayLabel}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                  <svg
+                                    viewBox={`0 0 ${svgW} 20`}
+                                    className="w-full h-5 block"
+                                    role="img"
+                                    aria-label={
+                                      row.dots.length > 0
+                                        ? `${row.dayLabel}: ${row.dots.length} timed ${
+                                            row.dots.length === 1 ? 'session' : 'sessions'
+                                          }, earliest at ${row.dots[0].timeLabel}`
+                                        : `${row.dayLabel}: no timed sessions`
+                                    }
+                                  >
+                                    {/* Subtle reference tick marks */}
+                                    {axisTicks
+                                      .filter((t) => !t.isHome)
+                                      .map((tick) => (
+                                        <line
+                                          key={tick.mins}
+                                          x1={xForMins(tick.mins)}
+                                          y1="6"
+                                          x2={xForMins(tick.mins)}
+                                          y2="14"
+                                          stroke="rgba(255,255,255,0.06)"
+                                          strokeWidth="1"
+                                        />
+                                      ))}
+
+                                    {/* Base track line */}
+                                    <line
+                                      x1={padX}
+                                      y1="10"
+                                      x2={svgW - padX}
+                                      y2="10"
+                                      stroke={
+                                        row.dots.length > 0
+                                          ? 'rgba(255,255,255,0.12)'
+                                          : 'rgba(255,255,255,0.06)'
+                                      }
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                    />
+
+                                    {/* Faint vertical dashed Home line on weekdays only */}
+                                    {!row.isWeekend && (
+                                      <line
+                                        x1={homeX}
+                                        y1="1"
+                                        x2={homeX}
+                                        y2="19"
+                                        stroke="rgba(255,255,255,0.24)"
+                                        strokeWidth="1"
+                                        strokeDasharray="2.5 2.5"
                                       />
                                     )}
-                                    {pleWidth > 0 && (
-                                      <rect
-                                        x={accWidth}
-                                        y="0"
-                                        width={pleWidth}
-                                        height="6"
-                                        fill="#85ab8e"
-                                      />
-                                    )}
+
+                                    {/* Session dots */}
+                                    {orderedDots.map((dot) => {
+                                      const cx = xForMins(dot.logicalMinutes);
+                                      const fill =
+                                        dot.category === 'accomplishment'
+                                          ? '#d68563'
+                                          : '#85ab8e';
+                                      const isSelected = selectedDot?.id === dot.id;
+                                      return (
+                                        <g
+                                          key={dot.id}
+                                          role="button"
+                                          tabIndex={0}
+                                          aria-label={`${dot.dayLabel} ${dot.timeLabel} ${dot.title}`}
+                                          onClick={() =>
+                                            setSelectedDot((prev) =>
+                                              prev?.id === dot.id ? null : dot
+                                            )
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                              e.preventDefault();
+                                              setSelectedDot((prev) =>
+                                                prev?.id === dot.id ? null : dot
+                                              );
+                                            }
+                                          }}
+                                          className="cursor-pointer outline-none"
+                                        >
+                                          {/* Forgiving touch target */}
+                                          <circle cx={cx} cy="10" r="8.5" fill="transparent" />
+                                          {/* Bright ring for earliest start or selected dot */}
+                                          {(dot.isFirst || isSelected) && (
+                                            <circle
+                                              cx={cx}
+                                              cy="10"
+                                              r={isSelected ? '6.4' : '5.8'}
+                                              fill="none"
+                                              stroke={
+                                                isSelected
+                                                  ? '#f2f4f7'
+                                                  : 'rgba(242,244,247,0.55)'
+                                              }
+                                              strokeWidth={isSelected ? '1.4' : '1.1'}
+                                            />
+                                          )}
+                                          <circle
+                                            cx={cx}
+                                            cy="10"
+                                            r={dot.isFirst ? '4' : '3.1'}
+                                            fill={fill}
+                                          />
+                                        </g>
+                                      );
+                                    })}
                                   </svg>
-                                )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Tapped Dot Caption */}
+                        {selectedDot && (
+                          <div className="mt-1 rounded-lg bg-[#192028] border border-white/[0.1] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] min-w-0">
+                            <p className="min-w-0 truncate text-[#c7d0db] tabular-nums">
+                              <span className="font-semibold text-[#f2f4f7]">
+                                {selectedDot.dayLabel}
+                              </span>{' '}
+                              ·{' '}
+                              <span
+                                className={
+                                  selectedDot.category === 'accomplishment'
+                                    ? 'font-mono text-[#d68563]'
+                                    : 'font-mono text-[#85ab8e]'
+                                }
+                              >
+                                {selectedDot.timeLabel}
+                              </span>{' '}
+                              · <span className="text-[#f2f4f7]">{selectedDot.title}</span>
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDot(null)}
+                              aria-label="Clear selected session"
+                              className="text-[#8492a3] hover:text-[#f2f4f7] shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Schedule-Aligned First-Start Counts */}
+                      {mom.todTimedTotal === 0 ? (
+                        <p className="text-[11px] text-[#8492a3]">
+                          No timestamped sessions this period.
+                        </p>
+                      ) : (
+                        <p className="pt-1.5 border-t border-white/[0.06] text-[11px] text-[#9aa6b5] leading-snug tabular-nums">
+                          <span className="text-[#8492a3]">First starts — </span>
+                          Pre-{arrivalShort}:{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {mom.firstStartCounts.preArrival}
+                          </span>{' '}
+                          · {arrivalShort}–{launchShort}:{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {mom.firstStartCounts.launchWindow}
+                          </span>{' '}
+                          · {launchShort}–{eveningShort}:{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {mom.firstStartCounts.midEvening}
+                          </span>{' '}
+                          · {eveningShort}+:{' '}
+                          <span className="text-[#f2f4f7] font-medium">
+                            {mom.firstStartCounts.lateEvening}
+                          </span>
+                        </p>
+                      )}
+
+                      {/* Early vs. Later Weekday Payoff (Guarded >= 2 per group) */}
+                      <div className="pt-1.5 border-t border-white/[0.06] min-w-0">
+                        {mom.earlyVsLaterWeekday ? (
+                          <div className="space-y-1.5 min-w-0">
+                            <p className="text-[10px] font-medium uppercase tracking-wider text-[#8492a3]">
+                              Weekday Early (&lt;{launchFull}) vs. Later
+                            </p>
+                            <div className="grid grid-cols-2 gap-2 w-full max-w-full">
+                              <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2 min-w-0 space-y-1 tabular-nums">
+                                <p className="text-[10px] text-[#9aa6b5] truncate">
+                                  Avg sessions/day
+                                </p>
+                                <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                                  <span className="text-[#8492a3]">Early</span>
+                                  <span className="font-mono font-semibold text-[#f2f4f7]">
+                                    {mom.earlyVsLaterWeekday.early.avgSessions.toFixed(1)}{' '}
+                                    <span className="font-sans font-normal text-[10px] text-[#8492a3]">
+                                      ({mom.earlyVsLaterWeekday.early.dayCount}d)
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                                  <span className="text-[#8492a3]">Later</span>
+                                  <span className="font-mono font-semibold text-[#f2f4f7]">
+                                    {mom.earlyVsLaterWeekday.later.avgSessions.toFixed(1)}{' '}
+                                    <span className="font-sans font-normal text-[10px] text-[#8492a3]">
+                                      ({mom.earlyVsLaterWeekday.later.dayCount}d)
+                                    </span>
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="rounded-lg bg-[#192028] border border-white/[0.06] p-2 min-w-0 space-y-1 tabular-nums">
+                                <p className="text-[10px] text-[#9aa6b5] truncate">Avg Mood</p>
+                                <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                                  <span className="text-[#8492a3]">Early</span>
+                                  <span className="font-mono font-semibold text-[#bae6fd]">
+                                    {mom.earlyVsLaterWeekday.early.avgMood !== null
+                                      ? mom.earlyVsLaterWeekday.early.avgMood.toFixed(1)
+                                      : '—'}
+                                    {mom.earlyVsLaterWeekday.early.moodDays > 0 && (
+                                      <span className="font-sans font-normal text-[10px] text-[#8492a3]">
+                                        {' '}
+                                        ({mom.earlyVsLaterWeekday.early.moodDays}d)
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                                  <span className="text-[#8492a3]">Later</span>
+                                  <span className="font-mono font-semibold text-[#bae6fd]">
+                                    {mom.earlyVsLaterWeekday.later.avgMood !== null
+                                      ? mom.earlyVsLaterWeekday.later.avgMood.toFixed(1)
+                                      : '—'}
+                                    {mom.earlyVsLaterWeekday.later.moodDays > 0 && (
+                                      <span className="font-sans font-normal text-[10px] text-[#8492a3]">
+                                        {' '}
+                                        ({mom.earlyVsLaterWeekday.later.moodDays}d)
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          );
-                        })}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-[#8492a3] leading-snug">
+                            Need 2+ early and 2+ later weekdays in this 7-day window to compare
+                            momentum &amp; mood.
+                          </p>
+                        )}
                       </div>
-                      <p className="text-[10px] text-[#8492a3] tabular-nums">
-                        Based on {report.deeper.todTimedTotal} timed{' '}
-                        {report.deeper.todTimedTotal === 1 ? 'session' : 'sessions'}
-                        {report.deeper.todUntimedTotal > 0
-                          ? ` · ${report.deeper.todUntimedTotal} untimed excluded`
-                          : ''}
-                      </p>
-                    </>
-                  )}
-                </div>
+
+                      {/* Untimed Excluded Footnote (only when > 0) */}
+                      {mom.todUntimedTotal > 0 && (
+                        <p className="text-[10px] text-[#6e7b8b] tabular-nums">
+                          {mom.todUntimedTotal} untimed excluded
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* 5D. Completed Sub-Items Summary */}
                 <div className="rounded-xl bg-[#12161b] border border-white/[0.08] p-3 w-full max-w-full min-w-0">
