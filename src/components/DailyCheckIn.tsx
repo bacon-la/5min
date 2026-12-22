@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { Check, Pencil, Pill, X } from 'lucide-react';
 import { ENERGY_LABELS, EnergyScore, MOOD_LABELS, MoodScore } from '../types';
 
 interface DailyCheckInProps {
@@ -8,10 +8,12 @@ interface DailyCheckInProps {
   energy?: EnergyScore;
   sleepHours?: number | null;
   dailyNote?: string;
+  vraylarTaken?: boolean;
   onChangeMood: (mood: MoodScore | null) => void;
   onChangeEnergy: (energy: EnergyScore | null) => void;
   onChangeSleepHours: (hours: number | null) => void;
   onChangeDailyNote: (note: string) => void;
+  onChangeVraylarTaken: (taken: boolean) => void;
   moodLabel?: string;
 }
 
@@ -28,13 +30,16 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
   energy,
   sleepHours,
   dailyNote,
+  vraylarTaken,
   onChangeMood,
   onChangeEnergy,
   onChangeSleepHours,
   onChangeDailyNote,
+  onChangeVraylarTaken,
   moodLabel,
 }) => {
   const noteValue = dailyNote ?? '';
+  const isVraylarTaken = vraylarTaken === true;
   const isSleepLogged = typeof sleepHours === 'number' && Number.isFinite(sleepHours);
   const clampedSliderValue = isSleepLogged ? Math.max(6, Math.min(10, sleepHours)) : 8;
   const isSleepOutOfRange = isSleepLogged && (sleepHours < 6 || sleepHours > 10);
@@ -45,6 +50,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
 
   useEffect(() => {
     setIsEditingSleep(false);
+    setCustomSleepDraft('');
     setCustomSleepError(null);
   }, [dateKey]);
 
@@ -94,7 +100,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
   return (
     <div className="space-y-4 w-full max-w-full min-w-0">
       {/* Mood (1–5) */}
-      <div className="w-full max-w-full min-w-0">
+      <div className="w-full max-w-full min-w-0" data-no-swipe="true">
         <div className="flex items-baseline justify-between gap-2 mb-2 min-w-0">
           <span className="text-sm font-medium text-[#f2f4f7] truncate">{moodLabel ?? 'Mood (1–5)'}</span>
           <span className="text-xs text-[#9aa6b5] tabular-nums shrink-0">
@@ -134,7 +140,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
       </div>
 
       {/* Energy (1–5) directly beneath Mood */}
-      <div className="w-full max-w-full min-w-0">
+      <div className="w-full max-w-full min-w-0" data-no-swipe="true">
         <div className="flex items-baseline justify-between gap-2 mb-2 min-w-0">
           <span className="text-sm font-medium text-[#f2f4f7] truncate">Energy (1–5)</span>
           <span className="text-xs text-[#9aa6b5] tabular-nums shrink-0">
@@ -230,7 +236,10 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#12161b] border border-white/[0.08] px-3 pt-2.5 pb-2 w-full max-w-full min-w-0 box-border">
+        <div
+          data-no-swipe="true"
+          className="rounded-xl bg-[#12161b] border border-white/[0.08] px-3 pt-2.5 pb-2 w-full max-w-full min-w-0 box-border"
+        >
           {isEditingSleep ? (
             <form
               onSubmit={handleCustomSleepSubmit}
@@ -380,15 +389,37 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
         </div>
       </div>
 
-      {/* Compact, auto-saving Daily Note directly beneath Sleep */}
+      {/* Compact, auto-saving Daily Note directly beneath Sleep + inline Vraylar pill */}
       <div className="w-full max-w-full min-w-0">
-        <div className="flex items-baseline justify-between gap-2 mb-1.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
           <label htmlFor={`daily-note-${dateKey}`} className="text-sm font-medium text-[#f2f4f7] truncate">
             Daily Note
           </label>
-          <span className="text-xs text-[#8492a3] shrink-0">
-            {noteValue.trim().length > 0 ? 'Auto-saved' : 'Optional'}
-          </span>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={isVraylarTaken}
+            aria-label="Vraylar taken"
+            onClick={() => onChangeVraylarTaken(!isVraylarTaken)}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] leading-none shrink-0 cursor-pointer select-none transition active:scale-[0.97] ${
+              isVraylarTaken
+                ? 'border border-amber-200/40 bg-amber-200/12 text-amber-100'
+                : 'border border-white/15 bg-transparent text-white/45 hover:border-white/25 hover:text-white/65'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`w-3 h-3 rounded-[3px] flex items-center justify-center shrink-0 transition ${
+                isVraylarTaken
+                  ? 'border border-amber-200/70 bg-amber-200/25 text-amber-100'
+                  : 'border border-white/25 bg-transparent'
+              }`}
+            >
+              {isVraylarTaken && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            </span>
+            <Pill className="w-[11px] h-[11px] shrink-0" aria-hidden="true" />
+            <span>Vraylar</span>
+          </button>
         </div>
 
         <div className="relative flex items-center w-full max-w-full min-w-0">

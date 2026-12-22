@@ -78,6 +78,7 @@ function createInitialData(): AppData {
     energy: {},
     sleepHours: {},
     dailyNote: {},
+    vraylarTaken: {},
     backup: {
       lastExportAt: null,
       logsSinceExport: 0,
@@ -255,6 +256,17 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     return out;
   };
 
+  const sanitizeBooleanMap = (m: unknown): Record<string, boolean> => {
+    if (!m || typeof m !== 'object') return {};
+    const out: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v === true) {
+        out[k] = true;
+      }
+    }
+    return out;
+  };
+
   const hasExpectedShape =
     Array.isArray(obj.tasks) ||
     Array.isArray(obj.pleasureItems) ||
@@ -262,7 +274,8 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     (obj.moods && typeof obj.moods === 'object') ||
     (obj.energy && typeof obj.energy === 'object') ||
     (obj.sleepHours && typeof obj.sleepHours === 'object') ||
-    (obj.dailyNote && typeof obj.dailyNote === 'object');
+    (obj.dailyNote && typeof obj.dailyNote === 'object') ||
+    (obj.vraylarTaken && typeof obj.vraylarTaken === 'object');
 
   if (!hasExpectedShape) return null;
 
@@ -282,6 +295,7 @@ function sanitizeImportedData(raw: unknown): AppData | null {
     energy: sanitizeScoreMap<EnergyScore>(obj.energy),
     sleepHours: sanitizeSleepHours(obj.sleepHours),
     dailyNote: sanitizeDailyNotes(obj.dailyNote ?? obj.dailyNotes),
+    vraylarTaken: sanitizeBooleanMap(obj.vraylarTaken),
     backup: {
       lastExportAt: typeof backupRaw.lastExportAt === 'string' ? backupRaw.lastExportAt : null,
       logsSinceExport: Math.max(0, Math.round(Number(backupRaw.logsSinceExport) || 0)),
@@ -461,6 +475,7 @@ export interface DaySummary {
   energy?: EnergyScore;
   sleepHours?: number | null;
   dailyNote?: string;
+  vraylarTaken?: boolean;
 }
 
 export interface PleasureItemStats {
@@ -541,6 +556,7 @@ export function useAppStore() {
           energy: data.energy[dateKey],
           sleepHours: data.sleepHours[dateKey] ?? null,
           dailyNote: data.dailyNote[dateKey],
+          vraylarTaken: data.vraylarTaken[dateKey] === true ? true : undefined,
         };
       }
       return map[dateKey];
@@ -564,6 +580,13 @@ export function useAppStore() {
     for (const [dateKey, note] of Object.entries(data.dailyNote)) {
       const s = ensureDay(dateKey);
       s.dailyNote = note;
+    }
+
+    for (const [dateKey, taken] of Object.entries(data.vraylarTaken)) {
+      if (taken === true) {
+        const s = ensureDay(dateKey);
+        s.vraylarTaken = true;
+      }
     }
 
     for (const log of data.logs) {
@@ -599,7 +622,7 @@ export function useAppStore() {
     }
 
     return map;
-  }, [data.logs, data.moods, data.energy, data.sleepHours, data.dailyNote]);
+  }, [data.logs, data.moods, data.energy, data.sleepHours, data.dailyNote, data.vraylarTaken]);
 
   // Cumulative logged minutes per list item (for multi-day progress on finite Accomplishment tasks)
   const itemLoggedMinutes = useMemo(() => {
@@ -1365,6 +1388,18 @@ export function useAppStore() {
     });
   }, []);
 
+  const setDayVraylarTaken = useCallback((dateKey: string, taken: boolean) => {
+    setData((prev) => {
+      const next = { ...prev.vraylarTaken };
+      if (taken) {
+        next[dateKey] = true;
+      } else {
+        delete next[dateKey];
+      }
+      return { ...prev, vraylarTaken: next };
+    });
+  }, []);
+
   // Settings
   const updateSettings = useCallback((patch: Partial<AppData['settings']>) => {
     setData((prev) => ({
@@ -1546,6 +1581,7 @@ export function useAppStore() {
             energy: { ...prev.energy, ...cleaned.energy },
             sleepHours: { ...prev.sleepHours, ...cleaned.sleepHours },
             dailyNote: { ...prev.dailyNote, ...cleaned.dailyNote },
+            vraylarTaken: { ...prev.vraylarTaken, ...cleaned.vraylarTaken },
             backup: {
               lastExportAt: new Date().toISOString(),
               logsSinceExport: 0,
@@ -1588,6 +1624,7 @@ export function useAppStore() {
     setDayEnergy,
     setDaySleepHours,
     setDayNote,
+    setDayVraylarTaken,
     updateSettings,
     startTimer,
     pauseTimer,

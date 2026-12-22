@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, Difficulty, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
 import {
@@ -18,9 +18,16 @@ interface DayDetailContentProps {
   onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
   onSetSleepHours: (dateKey: string, hours: number | null) => void;
   onSetNote: (dateKey: string, note: string) => void;
+  onSetVraylarTaken: (dateKey: string, taken: boolean) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
+  onStepDay?: (delta: -1 | 1) => void;
   onClose?: () => void;
+}
+
+function shouldIgnoreSwipeTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest('input, textarea, select, button, [data-no-swipe]'));
 }
 
 export const DayDetailContent: React.FC<DayDetailContentProps> = ({
@@ -31,8 +38,10 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   onSetEnergy,
   onSetSleepHours,
   onSetNote,
+  onSetVraylarTaken,
   onDeleteLog,
   onQuickLogForDate,
+  onStepDay,
   onClose,
 }) => {
   const accMins = summary?.accomplishmentMinutes ?? 0;
@@ -41,32 +50,93 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   const pleEarned = summary?.hasPleasureCheck ?? false;
   const logs = summary?.logs ?? [];
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!onStepDay || e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    if (shouldIgnoreSwipeTarget(e.target)) {
+      touchStartRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!onStepDay || !start || e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // Swipe left (dx < 0) -> Next day; Swipe right (dx > 0) -> Previous day
+      onStepDay(dx < 0 ? 1 : -1);
+    }
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
+  };
+
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-full box-border overflow-hidden">
-      {/* Compact Pinned Header */}
-      <div className="shrink-0 flex items-start justify-between gap-2 pb-3.5 border-b border-white/[0.08] w-full max-w-full min-w-0">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold text-[#f2f4f7] leading-snug break-words">
-            {formatFullDate(dateKey)}
-          </h2>
-          <p className="mt-1 text-xs text-[#9aa6b5] tabular-nums">
-            {logs.length} {logs.length === 1 ? 'activity' : 'activities'} · {accMins + pleMins} min total
-          </p>
+      {/* Compact Pinned Header with Day-to-Day Arrows */}
+      <div className="shrink-0 flex items-start justify-between gap-1.5 pb-3.5 border-b border-white/[0.08] w-full max-w-full min-w-0">
+        <div className="flex items-start gap-1.5 min-w-0 flex-1">
+          {onStepDay && (
+            <button
+              type="button"
+              onClick={() => onStepDay(-1)}
+              aria-label="Previous day"
+              title="Previous day"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-[#12161b] border border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34] hover:text-[#f2f4f7] active:scale-95 transition shrink-0"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div className="min-w-0 flex-1 px-0.5 text-center sm:text-left">
+            <h2 className="text-[15px] sm:text-lg font-bold text-[#f2f4f7] leading-snug break-words">
+              {formatFullDate(dateKey)}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#9aa6b5] tabular-nums truncate">
+              {logs.length} {logs.length === 1 ? 'activity' : 'activities'} · {accMins + pleMins} min total
+            </p>
+          </div>
+          {onStepDay && (
+            <button
+              type="button"
+              onClick={() => onStepDay(1)}
+              aria-label="Next day"
+              title="Next day"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-[#12161b] border border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34] hover:text-[#f2f4f7] active:scale-95 transition shrink-0"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close day details"
-            className="min-h-[44px] min-w-[44px] -mt-1 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         )}
       </div>
 
-      {/* Single Unified Scrollable Body */}
-      <div className="flex-1 min-h-0 w-full max-w-full box-border overflow-y-auto overflow-x-hidden overscroll-contain pt-4 pb-8 space-y-6">
+      {/* Single Unified Scrollable Body (with guarded horizontal swipe) */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        className="flex-1 min-h-0 w-full max-w-full box-border overflow-y-auto overflow-x-hidden overscroll-contain pt-4 pb-8 space-y-6"
+      >
         {/* 5-Minute Rule Status Summary */}
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-full">
           <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-3 sm:p-3.5">
@@ -120,17 +190,20 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
           </div>
         </div>
 
-        {/* Daily Check-In: Mood, Energy, Sleep & Daily Note */}
+        {/* Daily Check-In: Mood, Energy, Sleep, Vraylar & Daily Note (keyed per day to prevent state bleed) */}
         <DailyCheckIn
+          key={dateKey}
           dateKey={`detail-${dateKey}`}
           mood={summary?.mood}
           energy={summary?.energy}
           sleepHours={summary?.sleepHours}
           dailyNote={summary?.dailyNote}
+          vraylarTaken={summary?.vraylarTaken}
           onChangeMood={(mood) => onSetMood(dateKey, mood)}
           onChangeEnergy={(energy) => onSetEnergy(dateKey, energy)}
           onChangeSleepHours={(hours) => onSetSleepHours(dateKey, hours)}
           onChangeDailyNote={(note) => onSetNote(dateKey, note)}
+          onChangeVraylarTaken={(taken) => onSetVraylarTaken(dateKey, taken)}
         />
 
         {/* Activity Log List */}
@@ -298,12 +371,37 @@ interface DayDetailDrawerProps extends DayDetailContentProps {
 }
 
 export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose, ...rest }) => {
+  const onStepDayRef = useRef(rest.onStepDay);
+  onStepDayRef.current = rest.onStepDay;
+
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const stepDay = onStepDayRef.current;
+      if (!stepDay) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepDay(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepDay(1);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {

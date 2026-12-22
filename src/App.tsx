@@ -48,6 +48,7 @@ export default function App() {
     setDayEnergy,
     setDaySleepHours,
     setDayNote,
+    setDayVraylarTaken,
     updateSettings,
     startTimer,
     pauseTimer,
@@ -334,6 +335,7 @@ export default function App() {
             onSetEnergy={setDayEnergy}
             onSetSleepHours={setDaySleepHours}
             onSetNote={setDayNote}
+            onSetVraylarTaken={setDayVraylarTaken}
             onDeleteLog={deleteLog}
             onQuickLogForDate={(dateKey, defaultCategory) =>
               openManualLog({

@@ -70,6 +70,7 @@ export interface AppData {
   energy: Record<string, EnergyScore>;
   sleepHours: Record<string, number>;
   dailyNote: Record<string, string>;
+  vraylarTaken: Record<string, boolean>;
   backup: BackupMeta;
   settings: AppSettings;
 }

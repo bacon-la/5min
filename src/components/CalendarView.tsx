@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Pill } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, Difficulty, EnergyScore, MoodScore } from '../types';
-import { buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
+import { addDays, buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
 import { DailyCheckIn } from './DailyCheckIn';
 import { DayDetailContent, DayDetailDrawer } from './DayDetailDrawer';
 
@@ -15,6 +15,7 @@ interface CalendarViewProps {
   onSetEnergy: (dateKey: string, energy: EnergyScore | null) => void;
   onSetSleepHours: (dateKey: string, hours: number | null) => void;
   onSetNote: (dateKey: string, note: string) => void;
+  onSetVraylarTaken: (dateKey: string, taken: boolean) => void;
   onDeleteLog: (logId: string) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
 }
@@ -40,6 +41,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSetEnergy,
   onSetSleepHours,
   onSetNote,
+  onSetVraylarTaken,
   onDeleteLog,
   onQuickLogForDate,
 }) => {
@@ -92,23 +94,38 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDateKey(getTodayKey());
   };
 
+  const syncMonthForDate = (dateKey: string) => {
+    const parsed = parseDateKey(dateKey);
+    const nextYear = parsed.getFullYear();
+    const nextMonth = parsed.getMonth();
+    if (nextYear !== viewYear) setViewYear(nextYear);
+    if (nextMonth !== viewMonth) setViewMonth(nextMonth);
+  };
+
   const handleSelectDate = (dateKey: string) => {
     setSelectedDateKey(dateKey);
+    syncMonthForDate(dateKey);
     setMobileDrawerOpen(true);
+  };
+
+  const handleStepSelectedDay = (delta: -1 | 1) => {
+    const nextKey = addDays(selectedDateKey, delta);
+    setSelectedDateKey(nextKey);
+    syncMonthForDate(nextKey);
   };
 
   const todaySummary = daySummaries[todayKey];
   const selectedSummary = daySummaries[selectedDateKey];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: Monthly Calendar + Today Quick Mood */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
           {/* Monthly Calendar Card */}
           <section
             aria-label="Monthly behavioral activation calendar"
-            className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5 w-full max-w-full overflow-hidden"
+            className="rounded-2xl bg-[#192028] border border-white/[0.08] p-3 sm:p-5 w-full max-w-full overflow-hidden"
           >
             {/* Month controls */}
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -210,6 +227,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 const mood = s?.mood;
                 const energy = s?.energy;
                 const hasNote = Boolean(s?.dailyNote && s.dailyNote.trim().length > 0);
+                const vraylarTaken = s?.vraylarTaken === true;
                 const showEnergyFill = showMoodOnCalendar && cell.inCurrentMonth && Boolean(energy);
 
                 let surfaceClasses: string;
@@ -240,11 +258,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       pleEarned ? ', Pleasure earned' : ''
                     }${mood ? `, Mood ${mood} of 5` : ''}${
                       energy ? `, Energy ${energy} of 5` : ''
-                    }${hasNote ? ', has daily note' : ''}`}
-                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl p-1 sm:p-1.5 border transition active:scale-[0.97] ${surfaceClasses} ${highlightClasses}`}
+                    }${hasNote ? ', has daily note' : ''}${
+                      vraylarTaken ? ', Vraylar taken' : ''
+                    }`}
+                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-0.5 py-1 sm:p-1.5 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
                   >
                     {/* Tier 1: Top row — demoted date & unclipped note icon */}
-                    <div className="flex items-center justify-between w-full leading-none shrink-0">
+                    <div className="flex items-center justify-between w-full px-0.5 sm:px-0 leading-none shrink-0">
                       <span
                         className={`text-[10px] font-normal tabular-nums leading-none ${
                           !cell.inCurrentMonth
@@ -282,14 +302,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks */}
+                    {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks + optional tiny Vraylar pill */}
                     <div
-                      className={`shrink-0 flex items-center justify-center gap-1 sm:gap-1.5 ${
+                      className={`shrink-0 min-h-[14px] flex items-center justify-center gap-0.5 sm:gap-1 w-full ${
                         !cell.inCurrentMonth ? 'opacity-50' : ''
                       }`}
                     >
                       <span
-                        className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] items-center justify-center rounded-full transition-transform ${
+                        className={`flex h-3 w-3 sm:h-[17px] sm:w-[17px] shrink-0 items-center justify-center rounded-full transition-transform ${
                           accEarned
                             ? `bg-[#d68563] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : accPartial
@@ -299,11 +319,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             : 'bg-white/[0.06]'
                         }`}
                       >
-                        {accEarned && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
+                        {accEarned && <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3.2]" />}
                       </span>
 
                       <span
-                        className={`flex h-4 w-4 sm:h-[18px] sm:w-[18px] items-center justify-center rounded-full transition-transform ${
+                        className={`flex h-3 w-3 sm:h-[17px] sm:w-[17px] shrink-0 items-center justify-center rounded-full transition-transform ${
                           pleEarned
                             ? `bg-[#85ab8e] text-[#12161b] ${showEnergyFill ? 'ring-1 ring-[#12161b]/50' : ''}`
                             : plePartial
@@ -313,15 +333,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             : 'bg-white/[0.06]'
                         }`}
                       >
-                        {pleEarned && <Check className="w-2.5 h-2.5 stroke-[3.2]" />}
+                        {pleEarned && <Check className="w-2 h-2 sm:w-2.5 sm:h-2.5 stroke-[3.2]" />}
                       </span>
+
+                      {vraylarTaken && (
+                        <Pill
+                          className="w-2.5 h-2.5 shrink-0 text-amber-100/85"
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            {/* Compact Energy & Mood Legend */}
+            {/* Compact Energy, Mood & Vraylar Legend */}
             <div className="mt-3 pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[11px] text-[#9aa6b5]">
               <div className="inline-flex items-center gap-1.5">
                 <span>Energy</span>
@@ -337,9 +364,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </span>
                 <span className="font-mono text-[10px] text-[#8492a3] tabular-nums">5</span>
               </div>
-              <div className="inline-flex items-center gap-1.5">
-                <span className="font-mono font-bold text-[#bae6fd] tabular-nums">1–5</span>
-                <span>Mood</span>
+              <div className="inline-flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-[#bae6fd] tabular-nums">1–5</span>
+                  <span>Mood</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Pill className="w-3 h-3 text-amber-100/85 shrink-0" aria-hidden="true" />
+                  <span>Vraylar</span>
+                </span>
               </div>
             </div>
           </section>
@@ -373,10 +406,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               energy={todaySummary?.energy}
               sleepHours={todaySummary?.sleepHours}
               dailyNote={todaySummary?.dailyNote}
+              vraylarTaken={todaySummary?.vraylarTaken}
               onChangeMood={(mood) => onSetMood(todayKey, mood)}
               onChangeEnergy={(energy) => onSetEnergy(todayKey, energy)}
               onChangeSleepHours={(hours) => onSetSleepHours(todayKey, hours)}
               onChangeDailyNote={(note) => onSetNote(todayKey, note)}
+              onChangeVraylarTaken={(taken) => onSetVraylarTaken(todayKey, taken)}
             />
           </section>
         </div>
@@ -394,8 +429,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             onSetEnergy={onSetEnergy}
             onSetSleepHours={onSetSleepHours}
             onSetNote={onSetNote}
+            onSetVraylarTaken={onSetVraylarTaken}
             onDeleteLog={onDeleteLog}
             onQuickLogForDate={onQuickLogForDate}
+            onStepDay={handleStepSelectedDay}
           />
         </aside>
 
@@ -410,11 +447,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           onSetEnergy={onSetEnergy}
           onSetSleepHours={onSetSleepHours}
           onSetNote={onSetNote}
+          onSetVraylarTaken={onSetVraylarTaken}
           onDeleteLog={onDeleteLog}
           onQuickLogForDate={(dateKey, cat) => {
             setMobileDrawerOpen(false);
             onQuickLogForDate(dateKey, cat);
           }}
+          onStepDay={handleStepSelectedDay}
         />
       </div>
     </div>
