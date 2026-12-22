@@ -192,10 +192,11 @@ export default function App() {
           : `Logged ${input.minutes}m${dateSuffix} & moved to Later${returnSuffix}.`
       );
     } else {
+      const titleLabel = input.title.trim() || label;
       setToast(
         justEarned
-          ? `Logged ${input.minutes}m${dateSuffix} · ${label} 5-minute checkmark earned!`
-          : `Logged ${input.minutes}m of ${label}${dateSuffix}.`
+          ? `Logged ${titleLabel} · ${input.minutes}m${dateSuffix} · ${label} checkmark earned!`
+          : `Logged ${titleLabel} · ${input.minutes}m${dateSuffix}`
       );
     }
   };

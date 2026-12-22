@@ -13,6 +13,8 @@ export interface ManualLogPreset {
   startedAt?: string;
   fromTimer?: boolean;
   initialCompletedSubItemIds?: string[];
+  lockCategory?: boolean;
+  fromPleasureCheckmark?: boolean;
 }
 
 interface ManualLogModalProps {
@@ -44,7 +46,7 @@ interface ManualLogModalProps {
   }) => void;
 }
 
-const PRESET_MINUTES = [5, 10, 15, 25, 45];
+const PRESET_MINUTES = [5, 15, 25, 45];
 const DIFFICULTIES: Difficulty[] = [1, 2, 3, 4, 5];
 const ONE_OFF_VALUE = '__one_off__';
 
@@ -60,7 +62,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const [category, setCategory] = useState<Category>('accomplishment');
   const [selectedItemId, setSelectedItemId] = useState<string>(ONE_OFF_VALUE);
   const [customTitle, setCustomTitle] = useState('');
-  const [minutes, setMinutes] = useState<string>('10');
+  const [minutes, setMinutes] = useState<string>('15');
   const [difficulty, setDifficulty] = useState<Difficulty>(3);
   const [note, setNote] = useState('');
   const [taskAction, setTaskAction] = useState<'keep' | 'later' | 'done'>('keep');
@@ -109,7 +111,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     const cat = preset?.category ?? 'accomplishment';
     setCategory(cat);
     setDate(preset?.date ?? getTodayKey());
-    setMinutes(String(preset?.minutes ?? 10));
+    setMinutes(String(preset?.minutes ?? 15));
     setNote('');
     setTaskAction('keep');
     setUnshelveDate('');
@@ -121,7 +123,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
 
     if (matched) {
       setSelectedItemId(matched.id);
-      setCustomTitle(matched.title);
+      setCustomTitle(preset?.title ?? matched.title);
       setDifficulty(preset?.difficulty ?? matched.difficulty);
     } else {
       setSelectedItemId(ONE_OFF_VALUE);
@@ -139,11 +141,27 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   if (!open) return null;
 
   const isAcc = category === 'accomplishment';
+  const isCategoryLocked = Boolean(preset?.lockCategory);
+  const isPleasureQuickLog = Boolean(preset?.fromPleasureCheckmark);
   const accentHex = isAcc ? '#d68563' : '#85ab8e';
-  const parsedMinutes = Math.max(0, Math.round(Number(minutes) || 0));
-  const effectiveTitle = selectedItem ? selectedItem.title : customTitle.trim();
-  const canSubmit = effectiveTitle.length > 0 && parsedMinutes >= 1;
-  const showTaskActionSelector = Boolean(selectedItem);
+
+  const trimmedMinutes = minutes.trim();
+  const rawMinutes = trimmedMinutes === '' ? Number.NaN : Number(trimmedMinutes);
+  const isValidMinutes =
+    Number.isFinite(rawMinutes) &&
+    Number.isInteger(rawMinutes) &&
+    rawMinutes >= 1 &&
+    rawMinutes <= 1440;
+  const parsedMinutes = isValidMinutes ? rawMinutes : 0;
+
+  const effectiveTitle = isPleasureQuickLog
+    ? customTitle.trim()
+    : selectedItem
+    ? selectedItem.title
+    : customTitle.trim();
+  const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const canSubmit = effectiveTitle.length > 0 && isValidMinutes && isValidDate;
+  const showTaskActionSelector = Boolean(selectedItem) && !isPleasureQuickLog;
   const canMarkDone = Boolean(isAcc && selectedItem && !selectedItem.repeatable);
   const effectiveTaskAction: 'keep' | 'later' | 'done' =
     taskAction === 'done' && !canMarkDone ? 'keep' : taskAction;
@@ -152,7 +170,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const hasValidUnshelveDate = /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate);
 
   const handleCategorySwitch = (nextCategory: Category) => {
-    if (nextCategory === category) return;
+    if (isCategoryLocked || nextCategory === category) return;
     setCategory(nextCategory);
     setSelectedItemId(ONE_OFF_VALUE);
     setTaskAction('keep');
@@ -205,10 +223,15 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
       minutes: parsedMinutes,
       difficulty,
       note: note.trim() || undefined,
-      sourceItemId: selectedItem?.id,
-      markTaskComplete: canMarkDone && effectiveTaskAction === 'done',
-      moveTaskToLater: isMovingToLater,
-      unshelveDate: isMovingToLater ? (hasValidUnshelveDate ? unshelveDate : null) : undefined,
+      sourceItemId: selectedItem?.id ?? (isPleasureQuickLog ? preset?.sourceItemId : undefined),
+      markTaskComplete: !isPleasureQuickLog && canMarkDone && effectiveTaskAction === 'done',
+      moveTaskToLater: !isPleasureQuickLog && isMovingToLater,
+      unshelveDate:
+        !isPleasureQuickLog && isMovingToLater
+          ? hasValidUnshelveDate
+            ? unshelveDate
+            : null
+          : undefined,
       startedAt: preset?.fromTimer ? preset.startedAt : undefined,
       completedSubItems,
       fromTimer: preset?.fromTimer,
@@ -236,17 +259,26 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#192028] border-t sm:border border-white/[0.1] px-5 pt-3 pb-6 pb-safe">
+      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-2xl bg-[#192028] border-t sm:border border-white/[0.1] px-5 pt-3 pb-6 pb-safe">
         <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-3 sm:hidden" aria-hidden="true" />
 
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
-          <div>
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.08] min-w-0">
+          <div className="min-w-0">
             <h2 id="manual-log-heading" className="text-lg font-bold text-[#f2f4f7]">
-              {preset?.fromTimer ? 'Save Timed Session' : 'Log Activity'}
+              {preset?.fromTimer
+                ? 'Save Timed Session'
+                : isPleasureQuickLog
+                ? 'Log Pleasure'
+                : 'Log Activity'}
             </h2>
             {preset?.fromTimer && (
               <p className="text-xs text-[#9aa6b5] mt-0.5">
                 Timer paused · confirm details below or close to resume
+              </p>
+            )}
+            {isPleasureQuickLog && (
+              <p className="text-xs text-[#85ab8e] mt-0.5">
+                Stays reusable on your Pleasure list
               </p>
             )}
           </div>
@@ -254,102 +286,243 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={preset?.fromTimer ? 'Return to paused timer' : 'Close modal'}
-            className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition"
+            className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#9aa6b5] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {/* Category Segmented Control */}
-          <div>
-            <span className="block text-xs font-medium text-[#9aa6b5] mb-2">Category</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleCategorySwitch('accomplishment')}
-                className={`min-h-[46px] rounded-xl border text-sm font-semibold transition ${
-                  isAcc
-                    ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
-                    : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
-                }`}
-              >
-                Accomplishment
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCategorySwitch('pleasure')}
-                className={`min-h-[46px] rounded-xl border text-sm font-semibold transition ${
-                  !isAcc
-                    ? 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]'
-                    : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
-                }`}
-              >
-                Pleasure
-              </button>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4 min-w-0">
+          {/* Category Segmented Control (hidden/locked when logging directly from Pleasure list) */}
+          {isCategoryLocked ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#12161b] border border-[#85ab8e]/30 px-3.5 py-2.5 min-w-0">
+              <span className="text-xs font-medium text-[#9aa6b5]">Category</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#85ab8e]">
+                <span className="h-2 w-2 rounded-full bg-[#85ab8e]" aria-hidden="true" />
+                <span>{isAcc ? 'Accomplishment' : 'Pleasure'}</span>
+              </span>
             </div>
-          </div>
+          ) : (
+            <div>
+              <span className="block text-xs font-medium text-[#9aa6b5] mb-2">Category</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCategorySwitch('accomplishment')}
+                  className={`min-h-[46px] rounded-xl border text-sm font-semibold transition ${
+                    isAcc
+                      ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                      : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
+                  }`}
+                >
+                  Accomplishment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCategorySwitch('pleasure')}
+                  className={`min-h-[46px] rounded-xl border text-sm font-semibold transition ${
+                    !isAcc
+                      ? 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]'
+                      : 'bg-[#12161b] border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7]'
+                  }`}
+                >
+                  Pleasure
+                </button>
+              </div>
+            </div>
+          )}
 
-          {/* Activity Selector (from category list OR one-off) */}
-          <div className="space-y-2.5">
-            <label htmlFor="session-activity-select" className="block text-xs font-medium text-[#9aa6b5]">
-              Activity
-            </label>
-            <select
-              id="session-activity-select"
-              value={selectedItemId}
-              onChange={(e) => handleActivityChange(e.target.value)}
-              className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] [color-scheme:dark]"
-            >
-              <option value={ONE_OFF_VALUE}>One-off activity (type below)</option>
-              {isAcc ? (
-                <>
-                  {finiteTasks.length > 0 && (
-                    <optgroup label="Finite Tasks">
-                      {finiteTasks.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {repeatableTasks.length > 0 && (
-                    <optgroup label="Repeatable">
-                      {repeatableTasks.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </>
-              ) : (
-                sortedPleasureItems.length > 0 && (
-                  <optgroup label="Pleasure Menu">
-                    {sortedPleasureItems.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              )}
-            </select>
-
-            {selectedItemId === ONE_OFF_VALUE && (
+          {/* Activity Title (direct input for Pleasure quick-log, or selector + one-off for general log) */}
+          {isPleasureQuickLog ? (
+            <div>
+              <label htmlFor="manual-log-title" className="block text-xs font-medium text-[#9aa6b5] mb-1.5">
+                Activity
+              </label>
               <input
                 id="manual-log-title"
                 type="text"
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder={isAcc ? 'What did you work on?' : 'What did you enjoy?'}
+                placeholder="What did you enjoy?"
                 maxLength={140}
                 required
-                autoFocus={Boolean(preset?.fromTimer)}
                 className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] placeholder:text-[#6e7b8b]"
               />
-            )}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <label htmlFor="session-activity-select" className="block text-xs font-medium text-[#9aa6b5]">
+                Activity
+              </label>
+              <select
+                id="session-activity-select"
+                value={selectedItemId}
+                onChange={(e) => handleActivityChange(e.target.value)}
+                className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] [color-scheme:dark]"
+              >
+                <option value={ONE_OFF_VALUE}>One-off activity (type below)</option>
+                {isAcc ? (
+                  <>
+                    {finiteTasks.length > 0 && (
+                      <optgroup label="Finite Tasks">
+                        {finiteTasks.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {repeatableTasks.length > 0 && (
+                      <optgroup label="Repeatable">
+                        {repeatableTasks.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
+                ) : (
+                  sortedPleasureItems.length > 0 && (
+                    <optgroup label="Pleasure Menu">
+                      {sortedPleasureItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                )}
+              </select>
+
+              {selectedItemId === ONE_OFF_VALUE && (
+                <input
+                  id="manual-log-title"
+                  type="text"
+                  value={customTitle}
+                  onChange={(e) => setCustomTitle(e.target.value)}
+                  placeholder={isAcc ? 'What did you work on?' : 'What did you enjoy?'}
+                  maxLength={140}
+                  required
+                  autoFocus={Boolean(preset?.fromTimer)}
+                  className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] placeholder:text-[#6e7b8b]"
+                />
+              )}
+            </div>
+          )}
+
+          {/* Duration: Standardized 5 / 15 / 25 / 45m Presets + Manual Input */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+              <label htmlFor="manual-log-minutes" className="text-xs font-medium text-[#9aa6b5] shrink-0">
+                Duration
+              </label>
+              <span className="text-xs text-[#9aa6b5] truncate">
+                {!isValidMinutes
+                  ? 'Enter whole minutes (1–1440)'
+                  : parsedMinutes >= 5
+                  ? 'Meets 5-minute checkmark'
+                  : 'Counts toward 5-minute total'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 w-full">
+              {PRESET_MINUTES.map((m) => {
+                const active = isValidMinutes && parsedMinutes === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMinutes(String(m))}
+                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition active:scale-[0.98] ${
+                      active
+                        ? isAcc
+                          ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
+                          : 'bg-[#85ab8e] border-[#85ab8e] text-[#12161b]'
+                        : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
+                    }`}
+                  >
+                    {m}m
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-2 flex items-center gap-2 min-w-0">
+              <span className="text-xs text-[#8492a3] shrink-0">Custom</span>
+              <input
+                id="manual-log-minutes"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={1440}
+                step={1}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                placeholder="Other minutes..."
+                className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 font-mono text-sm tabular-nums text-[#f2f4f7] placeholder:text-[#6e7b8b]"
+              />
+              <span className="text-xs text-[#8492a3] shrink-0">min</span>
+            </div>
           </div>
+
+          {/* Difficulty / Effort 1–5 */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+              <span className="text-xs font-medium text-[#9aa6b5]">
+                {isAcc ? 'Difficulty (1–5)' : 'Effort (1–5)'}
+              </span>
+              <span className="text-xs text-[#c7d0db] tabular-nums shrink-0">
+                {difficulty}/5 · {DIFFICULTY_LABELS[difficulty]}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {DIFFICULTIES.map((d) => {
+                const selected = difficulty === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDifficulty(d)}
+                    style={
+                      selected
+                        ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
+                        : undefined
+                    }
+                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
+                      selected ? '' : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
+                    }`}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Date Picker */}
+          {!preset?.fromTimer && (
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+                <label htmlFor="manual-log-date" className="text-xs font-medium text-[#9aa6b5]">
+                  Date
+                </label>
+                {isValidDate && (
+                  <span className="text-xs text-[#c7d0db] tabular-nums shrink-0">
+                    {formatReadableDate(date)}
+                    {date === todayKey ? ' · Today' : ''}
+                  </span>
+                )}
+              </div>
+              <input
+                id="manual-log-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+              />
+            </div>
+          )}
 
           {/* Optional Session Note */}
           <div>
@@ -361,13 +534,17 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="e.g., trash, dishes, opened Amazon boxes"
+              placeholder={
+                isAcc
+                  ? 'e.g., trash, dishes, opened Amazon boxes'
+                  : 'e.g., finished two chapters, played co-op'
+              }
               maxLength={280}
               className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] placeholder:text-[#6e7b8b]"
             />
           </div>
 
-          {/* Post-Session Action Selector (Accomplishment or Pleasure linked to an activity) */}
+          {/* Post-Session Action Selector (Accomplishment or Pleasure linked to an activity, hidden for Pleasure checkmark quick-log) */}
           {showTaskActionSelector && (
             <div className="space-y-2.5">
               <span className="block text-xs font-medium text-[#9aa6b5]">
@@ -496,112 +673,27 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
             </div>
           )}
 
-          {/* Minutes Input + Quick Presets */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="manual-log-minutes" className="text-xs font-medium text-[#9aa6b5]">
-                Minutes
-              </label>
-              <span className="text-xs text-[#9aa6b5]">
-                {parsedMinutes >= 5 ? 'Meets 5-minute checkmark' : 'Counts toward 5-minute total'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1.5 mb-2.5">
-              {PRESET_MINUTES.map((m) => {
-                const active = parsedMinutes === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMinutes(String(m))}
-                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
-                      active
-                        ? 'bg-[#3d88ba] border-[#3d88ba] text-white'
-                        : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                    }`}
-                  >
-                    {m}m
-                  </button>
-                );
-              })}
-            </div>
-
-            <input
-              id="manual-log-minutes"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={1440}
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-              className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 font-mono text-base tabular-nums text-[#f2f4f7]"
-            />
-          </div>
-
-          {/* Difficulty 1–5 */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-[#9aa6b5]">Difficulty (1–5)</span>
-              <span className="text-xs text-[#c7d0db] tabular-nums">
-                {difficulty}/5 · {DIFFICULTY_LABELS[difficulty]}
-              </span>
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {DIFFICULTIES.map((d) => {
-                const selected = difficulty === d;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDifficulty(d)}
-                    style={
-                      selected
-                        ? { backgroundColor: accentHex, borderColor: accentHex, color: '#12161b' }
-                        : undefined
-                    }
-                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
-                      selected ? '' : 'bg-[#12161b] border-white/[0.08] text-[#c7d0db] hover:bg-[#212a34]'
-                    }`}
-                  >
-                    {d}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Date Picker */}
-          {!preset?.fromTimer && (
-            <div>
-              <label htmlFor="manual-log-date" className="block text-xs font-medium text-[#9aa6b5] mb-1.5">
-                Date
-              </label>
-              <input
-                id="manual-log-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] [color-scheme:dark]"
-              />
-            </div>
-          )}
-
           {/* Actions */}
           <div className="pt-1 space-y-2.5">
             <button
               type="submit"
               disabled={!canSubmit}
-              className="w-full min-h-[48px] rounded-xl bg-[#3d88ba] text-sm font-semibold text-white hover:bg-[#4996ca] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99] transition"
+              className={`w-full min-h-[48px] rounded-xl text-sm font-semibold disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99] transition ${
+                isPleasureQuickLog
+                  ? 'bg-[#85ab8e] text-[#12161b] hover:brightness-105'
+                  : 'bg-[#3d88ba] text-white hover:bg-[#4996ca]'
+              }`}
             >
-              {showTaskActionSelector && effectiveTaskAction === 'later'
-                ? `Save ${parsedMinutes > 0 ? `${parsedMinutes}m` : 'Session'} & Move to Later`
+              {isPleasureQuickLog
+                ? `Log ${isValidMinutes ? `${parsedMinutes}m` : 'Session'}`
+                : showTaskActionSelector && effectiveTaskAction === 'later'
+                ? `Save ${isValidMinutes ? `${parsedMinutes}m` : 'Session'} & Move to Later`
                 : showTaskActionSelector && effectiveTaskAction === 'done'
-                ? `Save ${parsedMinutes > 0 ? `${parsedMinutes}m` : 'Session'} & Mark Done`
-                : `Save ${parsedMinutes > 0 ? `${parsedMinutes} min` : 'Session'}`}
+                ? `Save ${isValidMinutes ? `${parsedMinutes}m` : 'Session'} & Mark Done`
+                : `Save ${isValidMinutes ? `${parsedMinutes} min` : 'Session'}`}
             </button>
 
-            {!preset?.fromTimer && date === getTodayKey() && (
+            {!preset?.fromTimer && !isPleasureQuickLog && date === getTodayKey() && (
               <button
                 type="button"
                 onClick={handleStartTimer}

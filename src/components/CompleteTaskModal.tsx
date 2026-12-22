@@ -12,7 +12,7 @@ interface CompleteTaskModalProps {
   onMoveToLater: (task: ListItem, unshelveDate: string | null) => void;
 }
 
-const MINUTE_PRESETS = [5, 10, 15, 30];
+const MINUTE_PRESETS = [5, 15, 25, 45];
 
 export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   open,
@@ -50,8 +50,12 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
 
   const trimmedMinutes = minutesText.trim();
   const parsedRaw = trimmedMinutes === '' ? Number.NaN : Number(trimmedMinutes);
-  const isValidMinutes = Number.isFinite(parsedRaw) && parsedRaw >= 0 && parsedRaw <= 1440;
-  const parsedMinutes = isValidMinutes ? Math.round(parsedRaw) : 0;
+  const isValidMinutes =
+    Number.isFinite(parsedRaw) &&
+    Number.isInteger(parsedRaw) &&
+    parsedRaw >= 0 &&
+    parsedRaw <= 1440;
+  const parsedMinutes = isValidMinutes ? parsedRaw : 0;
 
   const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
   const todayKey = getTodayKey();
@@ -89,7 +93,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#192028] border border-white/[0.1] p-5 sm:p-6 pb-safe shadow-2xl">
+      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-2xl bg-[#192028] border border-white/[0.1] p-5 sm:p-6 pb-safe shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-4">
           <div className="min-w-0">
@@ -163,7 +167,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
               </div>
 
               {/* Quick-tap preset chips */}
-              <div className="grid grid-cols-4 gap-2 mb-2.5">
+              <div className="grid grid-cols-4 gap-1.5 w-full">
                 {MINUTE_PRESETS.map((preset) => {
                   const selected = isValidMinutes && parsedMinutes === preset;
                   return (
@@ -183,7 +187,8 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
                 })}
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="mt-2 flex items-center gap-2 min-w-0">
+                <span className="text-xs text-[#8492a3] shrink-0">Custom</span>
                 <input
                   id="complete-task-minutes"
                   type="number"
@@ -193,16 +198,18 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
                   step={1}
                   value={minutesText}
                   onChange={(e) => setMinutesText(e.target.value)}
-                  className="w-28 min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 font-mono text-base font-semibold text-[#f2f4f7] tabular-nums"
+                  placeholder="Other minutes..."
+                  className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 font-mono text-sm font-semibold text-[#f2f4f7] tabular-nums placeholder:text-[#6e7b8b]"
                 />
-                <span className="text-xs text-[#9aa6b5] leading-snug">
-                  {!isValidMinutes
-                    ? 'Enter a number from 0 to 1440.'
-                    : parsedMinutes === 0
-                    ? 'Completes task without adding extra minutes.'
-                    : `Logs ${parsedMinutes}m and earns Accomplishment checkmark.`}
-                </span>
+                <span className="text-xs text-[#8492a3] shrink-0">min</span>
               </div>
+              <p className="mt-1.5 text-xs text-[#9aa6b5] leading-snug">
+                {!isValidMinutes
+                  ? 'Enter a whole number from 0 to 1440.'
+                  : parsedMinutes === 0
+                  ? 'Completes task without adding extra minutes.'
+                  : `Logs ${parsedMinutes}m and earns Accomplishment checkmark.`}
+              </p>
             </div>
 
             {/* Completion Date (local YYYY-MM-DD) */}

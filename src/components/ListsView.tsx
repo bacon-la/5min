@@ -75,6 +75,8 @@ interface ListsViewProps {
     title?: string;
     difficulty?: Difficulty;
     sourceItemId?: string;
+    lockCategory?: boolean;
+    fromPleasureCheckmark?: boolean;
   }) => void;
 }
 
@@ -693,7 +695,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
         className="rounded-xl bg-[#12161b]/75 border border-white/[0.06] py-2 px-3"
       >
         {/* Main compact horizontal row */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           {/* Left: Prominent circular Done button (finite Accomplishment tasks only) */}
           {isFiniteTask && (
             <button
@@ -808,7 +810,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() =>
@@ -830,6 +832,26 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
               >
                 <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" aria-hidden="true" />
               </button>
+              {!isAcc && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenManualLog({
+                      category: 'pleasure',
+                      title: item.title,
+                      difficulty: item.difficulty,
+                      sourceItemId: item.id,
+                      lockCategory: true,
+                      fromPleasureCheckmark: true,
+                    })
+                  }
+                  aria-label={`Log ${item.title}`}
+                  title="Log completed session"
+                  className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-lg border border-[#85ab8e]/60 text-[#85ab8e] bg-transparent hover:bg-[#85ab8e]/15 active:scale-95 transition shrink-0"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => beginEdit(item)}
