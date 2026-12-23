@@ -93,6 +93,29 @@ function sortByCustomOrder(items: ListItem[]): ListItem[] {
     .map(({ item }) => item);
 }
 
+function getLaterDateKey(item: ListItem): string {
+  const raw = typeof item.unshelveDate === 'string' ? item.unshelveDate.trim() : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
+}
+
+function sortLaterItems(items: ListItem[]): ListItem[] {
+  return items
+    .map((item, idx) => ({ item, idx, dateKey: getLaterDateKey(item) }))
+    .sort((a, b) => {
+      const aHasDate = a.dateKey.length > 0;
+      const bHasDate = b.dateKey.length > 0;
+      if (!aHasDate && bHasDate) return -1;
+      if (aHasDate && !bHasDate) return 1;
+      if (aHasDate && bHasDate && a.dateKey !== b.dateKey) {
+        return a.dateKey.localeCompare(b.dateKey);
+      }
+      const oa = typeof a.item.order === 'number' ? a.item.order : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b.item.order === 'number' ? b.item.order : Number.MAX_SAFE_INTEGER;
+      return oa !== ob ? oa - ob : a.idx - b.idx;
+    })
+    .map(({ item }) => item);
+}
+
 interface CategoryColumnProps {
   category: Category;
   items: ListItem[];
@@ -196,7 +219,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
       return {
         repeatableItems: sortByCustomOrder(active),
         finiteActiveItems: [] as ListItem[],
-        shelvedItems: shv,
+        shelvedItems: sortLaterItems(shv),
         completedItems: [] as ListItem[],
       };
     }
@@ -218,10 +241,15 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
     return {
       repeatableItems: rep,
       finiteActiveItems: sortByCustomOrder(fin),
-      shelvedItems: shv,
+      shelvedItems: sortLaterItems(shv),
       completedItems: comp,
     };
   }, [isAcc, items]);
+
+  const firstDatedLaterIndex = useMemo(
+    () => shelvedItems.findIndex((item) => getLaterDateKey(item).length > 0),
+    [shelvedItems]
+  );
 
   const activeItems = useMemo(
     () => [...finiteActiveItems, ...repeatableItems],
@@ -1279,30 +1307,49 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
           </button>
 
           {showLater && (
-            <ul className="mt-1 space-y-1">
-              {shelvedItems.map((item) => {
+            <ul className="mt-1 space-y-1 min-w-0">
+              {shelvedItems.map((item, idx) => {
+                const showDatedDivider = firstDatedLaterIndex > 0 && idx === firstDatedLaterIndex;
                 if (editingId === item.id) {
-                  return renderItemRow(item);
+                  return (
+                    <React.Fragment key={item.id}>
+                      {showDatedDivider && (
+                        <li
+                          aria-hidden="true"
+                          role="separator"
+                          className="border-t border-white/10 my-1.5"
+                        />
+                      )}
+                      {renderItemRow(item)}
+                    </React.Fragment>
+                  );
                 }
                 const loggedMins = itemLoggedMinutes[item.id] ?? 0;
                 const pStats = !isAcc ? pleasureItemStats[item.id] : undefined;
                 const subCount = isAcc ? item.subtasks?.length ?? 0 : 0;
                 const showRepTag = isAcc && Boolean(item.repeatable);
-                const hasReturnDate =
-                  typeof item.unshelveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.unshelveDate);
+                const dateKey = getLaterDateKey(item);
+                const hasReturnDate = dateKey.length > 0;
                 const todayKey = getTodayKey();
                 const returnDateLabel = hasReturnDate
-                  ? item.unshelveDate === todayKey
+                  ? dateKey === todayKey
                     ? 'Returns today'
-                    : item.unshelveDate! < todayKey
-                    ? `Due back (${formatShortWeekLabel(item.unshelveDate!)})`
-                    : `Returns ${formatShortWeekLabel(item.unshelveDate!)}`
+                    : dateKey < todayKey
+                    ? `Due back (${formatShortWeekLabel(dateKey)})`
+                    : `Returns ${formatShortWeekLabel(dateKey)}`
                   : '';
                 return (
-                  <li
-                    key={item.id}
-                    className="rounded-lg bg-[#12161b]/55 border border-white/[0.05] py-1.5 px-2.5 flex items-center justify-between gap-2 min-w-0"
-                  >
+                  <React.Fragment key={item.id}>
+                    {showDatedDivider && (
+                      <li
+                        aria-hidden="true"
+                        role="separator"
+                        className="border-t border-white/10 my-1.5"
+                      />
+                    )}
+                    <li
+                      className="rounded-lg bg-[#12161b]/55 border border-white/[0.05] py-1.5 px-2.5 flex items-center justify-between gap-2 min-w-0"
+                    >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
                         <p className="text-xs font-medium text-[#9aa6b5] truncate">{item.title}</p>
@@ -1382,6 +1429,7 @@ const CategoryColumn: React.FC<CategoryColumnProps> = ({
                       </button>
                     </div>
                   </li>
+                  </React.Fragment>
                 );
               })}
             </ul>
