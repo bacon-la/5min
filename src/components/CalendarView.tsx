@@ -266,10 +266,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }${hasNote ? ', has daily note' : ''}${
                       tileSleep !== null ? `, Sleep ${tileSleep} hours` : ''
                     }`}
-                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[2px] sm:px-1 py-1 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
+                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[3px] sm:px-1 py-1 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
                   >
-                    {/* Tier 1: Top row — Date left, optional Note middle, optional Sleep right */}
-                    <div className="flex items-center justify-between w-full leading-none gap-[1px] shrink-0 min-w-0">
+                    {/* Tier 1: Top row — Date left, larger Sleep right */}
+                    <div className="flex items-center justify-between w-full leading-none gap-1 shrink-0 min-w-0">
                       <span
                         className={`text-[9px] sm:text-[10px] font-normal tracking-tight tabular-nums leading-none shrink-0 ${
                           !cell.inCurrentMonth
@@ -281,17 +281,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       >
                         {cell.dayNumber}
                       </span>
-                      {hasNote && (
-                        <FileText
-                          className={`w-[8.5px] h-[8.5px] sm:w-[9.5px] sm:h-[9.5px] shrink-0 ${
-                            !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      )}
                       {tileSleep !== null && (
                         <span
-                          className={`text-[8.5px] sm:text-[9.5px] font-medium tracking-tighter tabular-nums leading-none shrink-0 ${
+                          className={`text-[11px] sm:text-[12px] font-semibold tracking-tight tabular-nums leading-none shrink-0 ${
                             !cell.inCurrentMonth
                               ? 'text-[#7cbce6]/40'
                               : 'text-[#7cbce6] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
@@ -303,20 +295,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 2: Middle row — prominent centered Mood number */}
-                    <div className="flex-1 flex items-center justify-center my-0.5 min-h-[16px]">
-                      {showMoodOnCalendar && mood && (
-                        <span
-                          className={`font-mono text-[15px] font-bold tabular-nums leading-none ${
-                            cell.inCurrentMonth
-                              ? 'text-[#bae6fd] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
-                              : 'text-[#bae6fd]/40'
-                          }`}
-                          title={`Daily Mood: ${mood}/5`}
-                        >
-                          {mood}
-                        </span>
-                      )}
+                    {/* Tier 2: Middle row — Note icon left, dead-center Mood digit */}
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center w-full min-w-0 flex-1 my-0.5 min-h-[16px]">
+                      <div className="justify-self-start flex items-center min-w-0">
+                        {hasNote && (
+                          <FileText
+                            strokeWidth={1.9}
+                            className={`w-[10px] h-[10px] sm:w-[11px] sm:h-[11px] shrink-0 ${
+                              !cell.inCurrentMonth ? 'text-white/30' : 'text-white/75'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <div className="justify-self-center flex items-center justify-center">
+                        {showMoodOnCalendar && mood && (
+                          <span
+                            className={`font-mono text-[15px] font-bold tabular-nums leading-none ${
+                              cell.inCurrentMonth
+                                ? 'text-[#bae6fd] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+                                : 'text-[#bae6fd]/40'
+                            }`}
+                            title={`Daily Mood: ${mood}/5`}
+                          >
+                            {mood}
+                          </span>
+                        )}
+                      </div>
+                      <div aria-hidden="true" />
                     </div>
 
                     {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks only */}
