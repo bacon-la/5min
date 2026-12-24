@@ -13,7 +13,7 @@ type GesturePhase = 'idle' | 'pending' | 'dragging' | 'cancelled';
 const MIN_HOURS = 6;
 const MAX_HOURS = 10;
 const DEFAULT_CENTER_HOURS = 8;
-const STEP_HOURS = 0.5;
+const STEP_HOURS = 0.25;
 const SLEEP_TICKS = [6, 7, 8, 9, 10] as const;
 
 const THUMB_HIT_HALF_X = 26;
@@ -44,11 +44,7 @@ function clampToTrack(hours: number): number {
 }
 
 function snapQuarter(hours: number): number {
-  return Math.round(clampToTrack(hours) * 4) / 4;
-}
-
-function snapHalf(hours: number): number {
-  return Math.round(clampToTrack(hours) * 2) / 2;
+  return Math.min(MAX_HOURS, Math.max(MIN_HOURS, Math.round(hours * 4) / 4));
 }
 
 function formatAriaHours(hours: number): string {
@@ -114,7 +110,7 @@ export const SleepSlider: React.FC<SleepSliderProps> = ({
     if (rect.width <= 0) return activeVisualHours;
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const rawHours = MIN_HOURS + ratio * (MAX_HOURS - MIN_HOURS);
-    return snapHalf(rawHours);
+    return snapQuarter(rawHours);
   };
 
   const resetGesture = (target?: Element | null, pointerId?: number) => {
@@ -233,10 +229,10 @@ export const SleepSlider: React.FC<SleepSliderProps> = ({
     const base = isLogged ? clampToTrack(value) : DEFAULT_CENTER_HOURS;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       e.preventDefault();
-      onCommit(snapHalf(base - STEP_HOURS));
+      onCommit(snapQuarter(base - STEP_HOURS));
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
       e.preventDefault();
-      onCommit(snapHalf(base + STEP_HOURS));
+      onCommit(snapQuarter(base + STEP_HOURS));
     } else if (e.key === 'Home') {
       e.preventDefault();
       onCommit(MIN_HOURS);
