@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Pill } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, Difficulty, EnergyScore, MoodScore } from '../types';
 import { addDays, buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
@@ -31,6 +31,11 @@ const ENERGY_TILE_STYLES: Record<EnergyScore, string> = {
 };
 
 const ENERGY_LEVELS: EnergyScore[] = [1, 2, 3, 4, 5];
+
+function formatTileSleep(hours: number | null | undefined): string | null {
+  if (hours === null || hours === undefined || !Number.isFinite(hours)) return null;
+  return parseFloat(hours.toFixed(1)).toString();
+}
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   daySummaries,
@@ -207,7 +212,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-[3px] sm:gap-1.5 mb-1.5 text-center">
+            <div className="grid grid-cols-7 gap-[3px] sm:gap-1 mb-1.5 text-center">
               {WEEKDAYS.map((day) => (
                 <div key={day} className="text-[11px] font-medium text-[#8492a3] py-1">
                   {day}
@@ -216,7 +221,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             {/* Calendar Grid */}
-            <div className="grid grid-cols-7 gap-[3px] sm:gap-1.5 w-full">
+            <div className="grid grid-cols-7 gap-[3px] sm:gap-1 w-full">
               {cells.map((cell) => {
                 const s = daySummaries[cell.dateKey];
                 const isSelected = selectedDateKey === cell.dateKey;
@@ -227,7 +232,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 const mood = s?.mood;
                 const energy = s?.energy;
                 const hasNote = Boolean(s?.dailyNote && s.dailyNote.trim().length > 0);
-                const vraylarTaken = s?.vraylarTaken === true;
+                const tileSleep = formatTileSleep(s?.sleepHours);
                 const showEnergyFill = showMoodOnCalendar && cell.inCurrentMonth && Boolean(energy);
 
                 let surfaceClasses: string;
@@ -259,14 +264,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }${mood ? `, Mood ${mood} of 5` : ''}${
                       energy ? `, Energy ${energy} of 5` : ''
                     }${hasNote ? ', has daily note' : ''}${
-                      vraylarTaken ? ', Vraylar taken' : ''
+                      tileSleep !== null ? `, Sleep ${tileSleep} hours` : ''
                     }`}
-                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[3px] py-1 sm:p-1.5 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
+                    className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[2px] sm:px-1 py-1 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
                   >
-                    {/* Tier 1: Top row — demoted date left, optional Pill + Note icons right */}
-                    <div className="flex items-center justify-between w-full leading-none gap-[2px] shrink-0 min-w-0">
+                    {/* Tier 1: Top row — Date left, optional Note middle, optional Sleep right */}
+                    <div className="flex items-center justify-between w-full leading-none gap-[1px] shrink-0 min-w-0">
                       <span
-                        className={`text-[9.5px] sm:text-[10px] font-normal tracking-tight tabular-nums leading-none shrink-0 ${
+                        className={`text-[9px] sm:text-[10px] font-normal tracking-tight tabular-nums leading-none shrink-0 ${
                           !cell.inCurrentMonth
                             ? 'text-white/25'
                             : cell.isToday || isSelected
@@ -276,25 +281,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       >
                         {cell.dayNumber}
                       </span>
-                      {(vraylarTaken || hasNote) && (
-                        <span className="flex items-center justify-end gap-[2px] shrink-0">
-                          {vraylarTaken && (
-                            <Pill
-                              strokeWidth={2}
-                              className={`w-[9.5px] h-[9.5px] sm:w-[10px] sm:h-[10px] shrink-0 ${
-                                !cell.inCurrentMonth ? 'text-amber-100/40' : 'text-amber-100/85'
-                              }`}
-                              aria-hidden="true"
-                            />
-                          )}
-                          {hasNote && (
-                            <FileText
-                              className={`w-[9.5px] h-[9.5px] sm:w-[10px] sm:h-[10px] shrink-0 ${
-                                !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
-                              }`}
-                              aria-hidden="true"
-                            />
-                          )}
+                      {hasNote && (
+                        <FileText
+                          className={`w-[8.5px] h-[8.5px] sm:w-[9.5px] sm:h-[9.5px] shrink-0 ${
+                            !cell.inCurrentMonth ? 'text-white/30' : 'text-white/70'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {tileSleep !== null && (
+                        <span
+                          className={`text-[8.5px] sm:text-[9.5px] font-medium tracking-tighter tabular-nums leading-none shrink-0 ${
+                            !cell.inCurrentMonth
+                              ? 'text-[#7cbce6]/40'
+                              : 'text-[#7cbce6] [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+                          }`}
+                          title={`Sleep: ${tileSleep}h`}
+                        >
+                          {tileSleep}
                         </span>
                       )}
                     </div>
@@ -354,7 +358,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               })}
             </div>
 
-            {/* Compact Energy, Mood & Vraylar Legend */}
+            {/* Compact Energy, Mood & Sleep Legend */}
             <div className="mt-3 pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[11px] text-[#9aa6b5]">
               <div className="inline-flex items-center gap-1.5">
                 <span>Energy</span>
@@ -376,8 +380,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span>Mood</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Pill className="w-3 h-3 text-amber-100/85 shrink-0" aria-hidden="true" />
-                  <span>Vraylar</span>
+                  <span className="font-mono font-semibold text-[#7cbce6] tabular-nums">7.5</span>
+                  <span>Sleep (h)</span>
                 </span>
               </div>
             </div>
