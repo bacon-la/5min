@@ -295,19 +295,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 2: Middle row — Note icon left, dead-center Mood digit */}
+                    {/* Tier 2: Middle row — Empty left, dead-center Mood digit, Note icon right */}
                     <div className="grid grid-cols-[1fr_auto_1fr] items-center w-full min-w-0 flex-1 my-0.5 min-h-[16px]">
-                      <div className="justify-self-start flex items-center min-w-0">
-                        {hasNote && (
-                          <FileText
-                            strokeWidth={1.9}
-                            className={`w-[10px] h-[10px] sm:w-[11px] sm:h-[11px] shrink-0 ${
-                              !cell.inCurrentMonth ? 'text-white/30' : 'text-white/75'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
+                      <div aria-hidden="true" />
                       <div className="justify-self-center flex items-center justify-center">
                         {showMoodOnCalendar && mood && (
                           <span
@@ -322,7 +312,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div aria-hidden="true" />
+                      <div className="justify-self-end flex items-center min-w-0">
+                        {hasNote && (
+                          <FileText
+                            strokeWidth={1.9}
+                            className={`w-[10px] h-[10px] sm:w-[11px] sm:h-[11px] shrink-0 ${
+                              !cell.inCurrentMonth ? 'text-white/30' : 'text-white/75'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
                     </div>
 
                     {/* Tier 3: Bottom row — Accomplishment & Pleasure checkmarks only */}
