@@ -90,6 +90,40 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
+  const weeklyChartWrapRef = useRef<HTMLDivElement | null>(null);
+  const diffChartWrapRef = useRef<HTMLDivElement | null>(null);
+  const [weeklyChartWidth, setWeeklyChartWidth] = useState<number>(312);
+  const [diffChartWidth, setDiffChartWidth] = useState<number>(312);
+
+  useEffect(() => {
+    const weeklyEl = weeklyChartWrapRef.current;
+    const diffEl = diffChartWrapRef.current;
+    if (!weeklyEl && !diffEl) return;
+
+    const updateWidths = () => {
+      if (weeklyEl) {
+        const nextW = Math.max(260, Math.round(weeklyEl.getBoundingClientRect().width));
+        setWeeklyChartWidth((prev) => (prev === nextW ? prev : nextW));
+      }
+      if (diffEl) {
+        const nextD = Math.max(260, Math.round(diffEl.getBoundingClientRect().width));
+        setDiffChartWidth((prev) => (prev === nextD ? prev : nextD));
+      }
+    };
+
+    updateWidths();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateWidths());
+      if (weeklyEl) ro.observe(weeklyEl);
+      if (diffEl) ro.observe(diffEl);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener('resize', updateWidths);
+    return () => window.removeEventListener('resize', updateWidths);
+  }, []);
+
   const todayKey = getTodayKey();
 
   // Build 6 week-over-week buckets ending with current week
@@ -242,23 +276,49 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return { coords, segments };
   };
 
-  const diffChartW = 540;
-  const diffChartH = 190;
-  const diffPadX = 44;
-  const diffPadY = 22;
+  // Weekly Minutes chart coordinates (1:1 CSS pixels matching Daily Mood, Energy & Sleep)
+  const weeklyChartW = weeklyChartWidth;
+  const weeklyChartH = Math.max(132, Math.min(240, Math.round(weeklyChartW * 0.42)));
+  const weeklyAxisLeft = yMaxMin >= 1000 ? 34 : yMaxMin >= 100 ? 28 : 22;
+  const weeklyAxisRight = 6;
+  const weeklyPadTop = 13;
+  const weeklyPadBottom = 24;
+  const weeklyPlotH = weeklyChartH - weeklyPadTop - weeklyPadBottom;
+  const weeklyBottomY = weeklyChartH - weeklyPadBottom;
+  const weeklyInnerSpan = Math.max(120, weeklyChartW - weeklyAxisLeft - weeklyAxisRight);
+  const weeklySlotW = weeklyInnerSpan / Math.max(1, weeks.length);
+
+  // Average Difficulty chart coordinates (1:1 CSS pixels matching Daily Mood, Energy & Sleep)
+  const diffChartW = diffChartWidth;
+  const diffChartH = Math.max(132, Math.min(240, Math.round(diffChartW * 0.42)));
+  const diffAxisLeft = 16;
+  const diffAxisRight = 6;
+  const diffPadTop = 13;
+  const diffPadBottom = 24;
+  const diffPlotH = diffChartH - diffPadTop - diffPadBottom;
+  const diffBottomY = diffChartH - diffPadBottom;
+  const diffInnerSpan = Math.max(120, diffChartW - diffAxisLeft - diffAxisRight);
+  const diffSlotW = diffInnerSpan / Math.max(1, weeks.length);
+  const diffPlotLeft = diffAxisLeft + diffSlotW / 2;
+  const diffPlotRight = diffAxisRight + diffSlotW / 2;
+
   const accDiffGraph = buildPolylineSegments(
     weeks.map((w) => w.accAvgDiff),
     diffChartW,
     diffChartH,
-    diffPadX,
-    diffPadY
+    diffPlotLeft,
+    diffPadTop,
+    diffPlotRight,
+    diffPadBottom
   );
   const pleDiffGraph = buildPolylineSegments(
     weeks.map((w) => w.pleAvgDiff),
     diffChartW,
     diffChartH,
-    diffPadX,
-    diffPadY
+    diffPlotLeft,
+    diffPadTop,
+    diffPlotRight,
+    diffPadBottom
   );
 
   // Dynamic Sleep right-hand Y-axis bounds (defaults 4h–10h, expands automatically if < 4 or > 10)
@@ -448,98 +508,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
         aria-label="Daily mood, energy, and sleep trend"
         className="rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-3.5 sm:p-5 w-full max-w-full min-w-0 overflow-hidden"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 mb-3 sm:mb-4">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood, Energy &amp; Sleep</h2>
-            <p className="text-xs text-[#9aa6b5] mt-0.5">
-              Compare daily mood and energy lines against sleep duration bars
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap items-center gap-3 text-xs text-[#9aa6b5]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#3d88ba]" aria-hidden="true" />
-                <span>Mood</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rotate-45 bg-[#c4b5fd]" aria-hidden="true" />
-                <span>Energy</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-3 w-2 rounded-t-[2px] bg-[#6db9bb]/45 border border-[#7cc8ca]/60"
-                  aria-hidden="true"
-                />
-                <span>Sleep</span>
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08]">
-              {([14, 30] as const).map((days) => (
-                <button
-                  key={days}
-                  type="button"
-                  onClick={() => {
-                    setMoodRange(days);
-                    setSelectedMoodIndex(null);
-                  }}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
-                    moodRange === days
-                      ? 'bg-[#3d88ba] text-white'
-                      : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
-                  }`}
-                >
-                  {days} Days
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Selected day readout / tooltip */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums min-w-0">
-          {activeMoodPoint &&
-          (activeMoodPoint.mood !== null ||
-            activeMoodPoint.energy !== null ||
-            activeMoodPoint.sleep !== null) ? (
-            <>
-              <span className="font-medium text-[#f2f4f7]">
-                {formatReadableDate(activeMoodPoint.dateKey)}
-              </span>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-[#7cbce6] font-mono">
-                  Mood:{' '}
-                  {activeMoodPoint.mood
-                    ? `${activeMoodPoint.mood}/5 · ${MOOD_LABELS[activeMoodPoint.mood]}`
-                    : '—'}
-                </span>
-                <span aria-hidden="true" className="text-[#556170]">·</span>
-                <span className="text-[#c4b5fd] font-mono">
-                  Energy:{' '}
-                  {activeMoodPoint.energy
-                    ? `${activeMoodPoint.energy}/5 · ${ENERGY_LABELS[activeMoodPoint.energy]}`
-                    : '—'}
-                </span>
-                <span aria-hidden="true" className="text-[#556170]">·</span>
-                <span className="text-[#7cc8ca] font-mono">
-                  Sleep:{' '}
-                  {activeMoodPoint.sleep !== null
-                    ? formatSleepHours(activeMoodPoint.sleep)
-                    : '—'}
-                </span>
-              </div>
-            </>
-          ) : (
-            <span className="text-[#9aa6b5]">
-              No mood, energy, or sleep entries recorded in the last {moodRange} days yet. Log them on the Calendar tab.
-            </span>
-          )}
-        </div>
+        <h2 className="text-base font-bold text-[#f2f4f7]">Daily Mood, Energy &amp; Sleep</h2>
 
         <div
           ref={moodChartWrapRef}
-          className="-mx-1 sm:mx-0 min-w-0"
+          className="mt-2.5 -mx-1 sm:mx-0 min-w-0"
         >
           <svg
             viewBox={`0 0 ${moodChartW} ${moodChartH}`}
@@ -768,6 +741,91 @@ export const StatsView: React.FC<StatsViewProps> = ({
             })}
           </svg>
         </div>
+
+        {/* Legend & range toggle */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs text-[#9aa6b5]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#3d88ba]" aria-hidden="true" />
+              <span>Mood</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rotate-45 bg-[#c4b5fd]" aria-hidden="true" />
+              <span>Energy</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-3 w-2 rounded-t-[2px] bg-[#6db9bb]/45 border border-[#7cc8ca]/60"
+                aria-hidden="true"
+              />
+              <span>Sleep</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#12161b] border border-white/[0.08] shrink-0">
+            {([14, 30] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => {
+                  setMoodRange(days);
+                  setSelectedMoodIndex(null);
+                }}
+                className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                  moodRange === days
+                    ? 'bg-[#3d88ba] text-white'
+                    : 'text-[#9aa6b5] hover:text-[#f2f4f7]'
+                }`}
+              >
+                {days} Days
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Selected day readout / tooltip */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums min-w-0">
+          {activeMoodPoint &&
+          (activeMoodPoint.mood !== null ||
+            activeMoodPoint.energy !== null ||
+            activeMoodPoint.sleep !== null) ? (
+            <>
+              <span className="font-medium text-[#f2f4f7]">
+                {formatReadableDate(activeMoodPoint.dateKey)}
+              </span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="text-[#7cbce6] font-mono">
+                  Mood:{' '}
+                  {activeMoodPoint.mood
+                    ? `${activeMoodPoint.mood}/5 · ${MOOD_LABELS[activeMoodPoint.mood]}`
+                    : '—'}
+                </span>
+                <span aria-hidden="true" className="text-[#556170]">·</span>
+                <span className="text-[#c4b5fd] font-mono">
+                  Energy:{' '}
+                  {activeMoodPoint.energy
+                    ? `${activeMoodPoint.energy}/5 · ${ENERGY_LABELS[activeMoodPoint.energy]}`
+                    : '—'}
+                </span>
+                <span aria-hidden="true" className="text-[#556170]">·</span>
+                <span className="text-[#7cc8ca] font-mono">
+                  Sleep:{' '}
+                  {activeMoodPoint.sleep !== null
+                    ? formatSleepHours(activeMoodPoint.sleep)
+                    : '—'}
+                </span>
+              </div>
+            </>
+          ) : (
+            <span className="text-[#9aa6b5]">
+              No mood, energy, or sleep entries recorded in the last {moodRange} days yet. Log them on the Calendar tab.
+            </span>
+          )}
+        </div>
+
+        <p className="mt-2 text-xs text-[#9aa6b5]">
+          Compare daily mood and energy lines against sleep duration bars
+        </p>
       </section>
 
       {/* Charts Grid */}
@@ -775,29 +833,147 @@ export const StatsView: React.FC<StatsViewProps> = ({
         {/* Chart A: Week-over-Week Minutes (Accomplishment vs Pleasure) */}
         <section
           aria-label="Weekly Accomplishment versus Pleasure minutes"
-          className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5 min-w-0 overflow-hidden"
+          className="rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-3.5 sm:p-5 w-full max-w-full min-w-0 overflow-hidden"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-[#f2f4f7]">Weekly Minutes</h2>
-              <p className="text-xs text-[#9aa6b5] mt-0.5">
-                Accomplishment vs. Pleasure over the last 6 weeks
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs text-[#9aa6b5]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#d68563]" aria-hidden="true" />
-                <span>Accomplishment</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#85ab8e]" aria-hidden="true" />
-                <span>Pleasure</span>
-              </span>
-            </div>
+          <h2 className="text-base font-bold text-[#f2f4f7]">Weekly Minutes</h2>
+
+          {/* Grouped Bar Chart SVG */}
+          <div ref={weeklyChartWrapRef} className="mt-2.5 -mx-1 sm:mx-0 min-w-0">
+            <svg
+              viewBox={`0 0 ${weeklyChartW} ${weeklyChartH}`}
+              className="w-full h-auto block overflow-visible"
+              role="img"
+              aria-label="Grouped bar chart of weekly minutes"
+            >
+              {/* Horizontal gridlines */}
+              {[0, 0.5, 1].map((frac) => {
+                const y = weeklyBottomY - frac * weeklyPlotH;
+                const val = Math.round(yMaxMin * frac);
+                return (
+                  <g key={frac}>
+                    <line
+                      x1={weeklyAxisLeft}
+                      y1={y}
+                      x2={weeklyChartW - weeklyAxisRight}
+                      y2={y}
+                      stroke="rgba(255,255,255,0.09)"
+                      strokeDasharray={frac === 0 ? undefined : '3 4'}
+                    />
+                    <text
+                      x={weeklyAxisLeft - 4}
+                      y={y + 4}
+                      textAnchor="end"
+                      fill="#a3b1c2"
+                      fontSize="11.5"
+                      fontWeight="500"
+                      fontFamily="Space Mono, monospace"
+                    >
+                      {val}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Week bars */}
+              {weeks.map((w, idx) => {
+                const centerX = weeklyAxisLeft + (idx + 0.5) * weeklySlotW;
+                const barGap = Math.max(3, Math.round(weeklySlotW * 0.08));
+                const barW = Math.min(26, Math.max(12, Math.floor((weeklySlotW * 0.72 - barGap) / 2)));
+                const accH =
+                  w.accMinutes > 0
+                    ? Math.max(4, (w.accMinutes / yMaxMin) * weeklyPlotH)
+                    : 0;
+                const pleH =
+                  w.pleMinutes > 0
+                    ? Math.max(4, (w.pleMinutes / yMaxMin) * weeklyPlotH)
+                    : 0;
+                const isSelected = idx === selectedWeekIndex;
+                const bandW = Math.min(weeklySlotW - 4, barW * 2 + barGap + 10);
+
+                return (
+                  <g
+                    key={w.weekStart}
+                    onClick={() => setSelectedWeekIndex(idx)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={centerX - weeklySlotW / 2}
+                      y={weeklyPadTop - 6}
+                      width={weeklySlotW}
+                      height={weeklyPlotH + 28}
+                      fill="transparent"
+                    />
+                    {isSelected && (
+                      <rect
+                        x={centerX - bandW / 2}
+                        y={weeklyPadTop - 4}
+                        width={bandW}
+                        height={weeklyPlotH + 8}
+                        rx="8"
+                        fill="rgba(61, 136, 186, 0.12)"
+                      />
+                    )}
+                    {/* Accomplishment bar */}
+                    {accH > 0 && (
+                      <path
+                        d={buildRoundedTopBarPath(
+                          centerX - barW - barGap / 2,
+                          weeklyBottomY - accH,
+                          barW,
+                          weeklyBottomY,
+                          3.5
+                        )}
+                        fill="#d68563"
+                        opacity={isSelected ? 1 : 0.85}
+                      />
+                    )}
+                    {/* Pleasure bar */}
+                    {pleH > 0 && (
+                      <path
+                        d={buildRoundedTopBarPath(
+                          centerX + barGap / 2,
+                          weeklyBottomY - pleH,
+                          barW,
+                          weeklyBottomY,
+                          3.5
+                        )}
+                        fill="#85ab8e"
+                        opacity={isSelected ? 1 : 0.85}
+                      />
+                    )}
+                    {/* X-axis label */}
+                    <text
+                      x={centerX}
+                      y={weeklyBottomY + 18}
+                      textAnchor="middle"
+                      fill={isSelected ? '#f2f4f7' : '#9aa6b5'}
+                      fontSize="10.5"
+                      fontWeight={isSelected ? '600' : '500'}
+                      letterSpacing="-0.04em"
+                      fontFamily="Space Mono, monospace"
+                    >
+                      {w.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {/* Legend */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#9aa6b5] min-w-0">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#d68563]" aria-hidden="true" />
+              <span>Accomplishment</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#85ab8e]" aria-hidden="true" />
+              <span>Pleasure</span>
+            </span>
           </div>
 
           {/* Selected week detail readout */}
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums min-w-0">
             <span className="font-medium text-[#f2f4f7]">
               Week of {formatShortWeekLabel(activeWeek.weekStart)}
             </span>
@@ -816,160 +992,44 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </div>
           </div>
 
-          {/* Grouped Bar Chart SVG */}
-          <div className="w-full overflow-x-auto">
-            <svg viewBox="0 0 540 210" className="w-full h-auto min-w-[300px]" role="img" aria-label="Grouped bar chart of weekly minutes">
-              {/* Horizontal gridlines */}
-              {[0, 0.5, 1].map((frac) => {
-                const y = 172 - frac * 144;
-                const val = Math.round(yMaxMin * frac);
-                return (
-                  <g key={frac}>
-                    <line
-                      x1="36"
-                      y1={y}
-                      x2="528"
-                      y2={y}
-                      stroke="rgba(255,255,255,0.08)"
-                      strokeDasharray={frac === 0 ? undefined : '3 4'}
-                    />
-                    <text
-                      x="30"
-                      y={y + 4}
-                      textAnchor="end"
-                      fill="#8492a3"
-                      fontSize="11"
-                      fontFamily="Space Mono, monospace"
-                    >
-                      {val}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Week bars */}
-              {weeks.map((w, idx) => {
-                const slotW = (528 - 44) / weeks.length;
-                const centerX = 44 + slotW * idx + slotW / 2;
-                const barW = 20;
-                const gap = 4;
-                const accH = Math.max(w.accMinutes > 0 ? 4 : 0, (w.accMinutes / yMaxMin) * 144);
-                const pleH = Math.max(w.pleMinutes > 0 ? 4 : 0, (w.pleMinutes / yMaxMin) * 144);
-                const isSelected = idx === selectedWeekIndex;
-
-                return (
-                  <g
-                    key={w.weekStart}
-                    onClick={() => setSelectedWeekIndex(idx)}
-                    className="cursor-pointer"
-                  >
-                    {isSelected && (
-                      <rect
-                        x={centerX - slotW * 0.42}
-                        y={18}
-                        width={slotW * 0.84}
-                        height={160}
-                        rx="10"
-                        fill="rgba(61, 136, 186, 0.12)"
-                      />
-                    )}
-                    {/* Accomplishment bar */}
-                    <rect
-                      x={centerX - barW - gap / 2}
-                      y={172 - accH}
-                      width={barW}
-                      height={accH}
-                      rx="5"
-                      fill="#d68563"
-                      opacity={isSelected ? 1 : 0.8}
-                    />
-                    {/* Pleasure bar */}
-                    <rect
-                      x={centerX + gap / 2}
-                      y={172 - pleH}
-                      width={barW}
-                      height={pleH}
-                      rx="5"
-                      fill="#85ab8e"
-                      opacity={isSelected ? 1 : 0.8}
-                    />
-                    {/* X-axis label */}
-                    <text
-                      x={centerX}
-                      y="196"
-                      textAnchor="middle"
-                      fill={isSelected ? '#f2f4f7' : '#8492a3'}
-                      fontSize="11"
-                      fontWeight={isSelected ? '600' : '400'}
-                    >
-                      {w.label}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
+          <p className="mt-2 text-xs text-[#9aa6b5]">
+            Accomplishment vs. Pleasure over the last 6 weeks
+          </p>
         </section>
 
         {/* Chart B: Average Difficulty Rating Over Time */}
         <section
           aria-label="Average difficulty rating over time"
-          className="rounded-2xl bg-[#192028] border border-white/[0.08] p-4 sm:p-5 min-w-0 overflow-hidden"
+          className="rounded-2xl bg-[#192028] border border-white/[0.08] px-3 py-3.5 sm:p-5 w-full max-w-full min-w-0 overflow-hidden"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-[#f2f4f7]">Average Difficulty</h2>
-              <p className="text-xs text-[#9aa6b5] mt-0.5">
-                Weekly average effort &amp; difficulty rating (1–5)
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs text-[#9aa6b5]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#d68563]" aria-hidden="true" />
-                <span>Accomplishment</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rotate-45 bg-[#85ab8e]" aria-hidden="true" />
-                <span>Pleasure</span>
-              </span>
-            </div>
-          </div>
+          <h2 className="text-base font-bold text-[#f2f4f7]">Average Difficulty</h2>
 
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums">
-            <span className="font-medium text-[#f2f4f7]">
-              Week of {formatShortWeekLabel(activeWeek.weekStart)}
-            </span>
-            <div className="flex items-center gap-3">
-              <span className="text-[#d68563] font-mono">
-                A: {activeWeek.accAvgDiff !== null ? `${activeWeek.accAvgDiff}/5` : '—'}
-              </span>
-              <span aria-hidden="true" className="text-[#556170]">·</span>
-              <span className="text-[#85ab8e] font-mono">
-                P: {activeWeek.pleAvgDiff !== null ? `${activeWeek.pleAvgDiff}/5` : '—'}
-              </span>
-            </div>
-          </div>
-
-          <div className="w-full overflow-x-auto">
-            <svg viewBox={`0 0 ${diffChartW} ${diffChartH + 20}`} className="w-full h-auto min-w-[300px]" role="img" aria-label="Line chart of weekly average difficulty ratings">
+          <div ref={diffChartWrapRef} className="mt-2.5 -mx-1 sm:mx-0 min-w-0">
+            <svg
+              viewBox={`0 0 ${diffChartW} ${diffChartH}`}
+              className="w-full h-auto block overflow-visible"
+              role="img"
+              aria-label="Line chart of weekly average difficulty ratings"
+            >
               {[1, 2, 3, 4, 5].map((lvl) => {
-                const y = diffPadY + (diffChartH - diffPadY * 2) - ((lvl - 1) / 4) * (diffChartH - diffPadY * 2);
+                const y = diffPadTop + diffPlotH - ((lvl - 1) / 4) * diffPlotH;
                 return (
                   <g key={lvl}>
                     <line
-                      x1={diffPadX}
+                      x1={diffAxisLeft}
                       y1={y}
-                      x2={diffChartW - 18}
+                      x2={diffChartW - diffAxisRight}
                       y2={y}
-                      stroke="rgba(255,255,255,0.08)"
+                      stroke="rgba(255,255,255,0.09)"
                       strokeDasharray={lvl === 1 ? undefined : '3 4'}
                     />
                     <text
-                      x={diffPadX - 10}
+                      x={diffAxisLeft - 4}
                       y={y + 4}
                       textAnchor="end"
-                      fill="#8492a3"
-                      fontSize="11"
+                      fill="#a3b1c2"
+                      fontSize="11.5"
+                      fontWeight="500"
                       fontFamily="Space Mono, monospace"
                     >
                       {lvl}
@@ -984,7 +1044,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   key={`acc-seg-${i}`}
                   fill="none"
                   stroke="#d68563"
-                  strokeWidth="2.5"
+                  strokeWidth={2.75}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={pts}
@@ -997,7 +1057,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   key={`ple-seg-${i}`}
                   fill="none"
                   stroke="#85ab8e"
-                  strokeWidth="2.5"
+                  strokeWidth={2.75}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={pts}
@@ -1006,11 +1066,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
               {/* Interactive vertical week columns + points */}
               {weeks.map((w, idx) => {
-                const plotW = diffChartW - diffPadX * 2;
-                const x = diffPadX + (weeks.length > 1 ? (idx * plotW) / (weeks.length - 1) : 0);
+                const x = diffAxisLeft + (idx + 0.5) * diffSlotW;
                 const accPt = accDiffGraph.coords[idx];
                 const plePt = pleDiffGraph.coords[idx];
                 const isSelected = idx === selectedWeekIndex;
+                const pleHalf = isSelected ? 5.8 : 5.2;
+                const pleHaloHalf = 7.6;
+                const accRadius = isSelected ? 4.8 : 4.2;
+                const accHaloRadius = 6.4;
 
                 return (
                   <g
@@ -1018,46 +1081,71 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     onClick={() => setSelectedWeekIndex(idx)}
                     className="cursor-pointer"
                   >
-                    <rect x={x - 28} y={10} width="56" height={diffChartH} fill="transparent" />
+                    <rect
+                      x={x - diffSlotW / 2}
+                      y={diffPadTop - 8}
+                      width={diffSlotW}
+                      height={diffPlotH + 30}
+                      fill="transparent"
+                    />
                     {isSelected && (
                       <line
                         x1={x}
-                        y1={diffPadY}
+                        y1={diffPadTop - 2}
                         x2={x}
-                        y2={diffChartH - diffPadY}
-                        stroke="rgba(61, 136, 186, 0.35)"
+                        y2={diffBottomY}
+                        stroke="rgba(255, 255, 255, 0.22)"
                         strokeWidth="1.5"
+                      />
+                    )}
+                    {plePt && isSelected && (
+                      <polygon
+                        points={`${plePt.x},${plePt.y - pleHaloHalf} ${plePt.x + pleHaloHalf},${plePt.y} ${plePt.x},${plePt.y + pleHaloHalf} ${plePt.x - pleHaloHalf},${plePt.y}`}
+                        fill="none"
+                        stroke="#85ab8e"
+                        strokeWidth={1.5}
+                        strokeOpacity="0.75"
+                      />
+                    )}
+                    {plePt && (
+                      <polygon
+                        points={`${plePt.x},${plePt.y - pleHalf} ${plePt.x + pleHalf},${plePt.y} ${plePt.x},${plePt.y + pleHalf} ${plePt.x - pleHalf},${plePt.y}`}
+                        fill="#85ab8e"
+                        stroke="#192028"
+                        strokeWidth={1.6}
+                        strokeLinejoin="round"
+                      />
+                    )}
+                    {accPt && isSelected && (
+                      <circle
+                        cx={accPt.x}
+                        cy={accPt.y}
+                        r={accHaloRadius}
+                        fill="none"
+                        stroke="#d68563"
+                        strokeWidth={1.6}
+                        strokeOpacity="0.85"
                       />
                     )}
                     {accPt && (
                       <circle
                         cx={accPt.x}
                         cy={accPt.y}
-                        r={isSelected ? 6 : 4.5}
+                        r={accRadius}
                         fill="#d68563"
                         stroke="#192028"
-                        strokeWidth="2"
-                      />
-                    )}
-                    {plePt && (
-                      <rect
-                        x={plePt.x - (isSelected ? 5 : 4)}
-                        y={plePt.y - (isSelected ? 5 : 4)}
-                        width={isSelected ? 10 : 8}
-                        height={isSelected ? 10 : 8}
-                        transform={`rotate(45 ${plePt.x} ${plePt.y})`}
-                        fill="#85ab8e"
-                        stroke="#192028"
-                        strokeWidth="2"
+                        strokeWidth={1.75}
                       />
                     )}
                     <text
                       x={x}
-                      y={diffChartH + 6}
+                      y={diffBottomY + 18}
                       textAnchor="middle"
-                      fill={isSelected ? '#f2f4f7' : '#8492a3'}
-                      fontSize="11"
-                      fontWeight={isSelected ? '600' : '400'}
+                      fill={isSelected ? '#f2f4f7' : '#9aa6b5'}
+                      fontSize="10.5"
+                      fontWeight={isSelected ? '600' : '500'}
+                      letterSpacing="-0.04em"
+                      fontFamily="Space Mono, monospace"
                     >
                       {w.label}
                     </text>
@@ -1066,6 +1154,38 @@ export const StatsView: React.FC<StatsViewProps> = ({
               })}
             </svg>
           </div>
+
+          {/* Legend */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#9aa6b5] min-w-0">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#d68563]" aria-hidden="true" />
+              <span>Accomplishment</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rotate-45 bg-[#85ab8e]" aria-hidden="true" />
+              <span>Pleasure</span>
+            </span>
+          </div>
+
+          {/* Selected week detail readout */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12161b] px-3.5 py-2.5 text-xs tabular-nums min-w-0">
+            <span className="font-medium text-[#f2f4f7]">
+              Week of {formatShortWeekLabel(activeWeek.weekStart)}
+            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[#d68563] font-mono">
+                A: {activeWeek.accAvgDiff !== null ? `${activeWeek.accAvgDiff}/5` : '—'}
+              </span>
+              <span aria-hidden="true" className="text-[#556170]">·</span>
+              <span className="text-[#85ab8e] font-mono">
+                P: {activeWeek.pleAvgDiff !== null ? `${activeWeek.pleAvgDiff}/5` : '—'}
+              </span>
+            </div>
+          </div>
+
+          <p className="mt-2 text-xs text-[#9aa6b5]">
+            Weekly average effort &amp; difficulty rating (1–5)
+          </p>
         </section>
       </div>
 
