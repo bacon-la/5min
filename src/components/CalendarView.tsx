@@ -306,10 +306,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             strokeWidth={1.75}
                             className={`w-[9.5px] h-[9.5px] sm:w-[10.5px] sm:h-[10.5px] shrink-0 ${
                               !cell.inCurrentMonth
-                                ? 'text-white/10'
+                                ? 'text-white/20'
                                 : showEnergyFill && energy && energy >= 4
-                                ? 'text-white/25'
-                                : 'text-white/20'
+                                ? 'text-white/45'
+                                : 'text-white/40'
                             }`}
                             aria-hidden="true"
                           />
