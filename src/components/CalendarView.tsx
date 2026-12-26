@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Pill } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, Difficulty, EnergyScore, MoodScore } from '../types';
 import { addDays, buildMonthGrid, formatMonthYear, getTodayKey, parseDateKey } from '../utils/dates';
@@ -232,6 +232,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 const mood = s?.mood;
                 const energy = s?.energy;
                 const hasNote = Boolean(s?.dailyNote && s.dailyNote.trim().length > 0);
+                const vraylarTaken = s?.vraylarTaken === true;
                 const tileSleep = formatTileSleep(s?.sleepHours);
                 const showEnergyFill = showMoodOnCalendar && cell.inCurrentMonth && Boolean(energy);
 
@@ -264,6 +265,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }${mood ? `, Mood ${mood} of 5` : ''}${
                       energy ? `, Energy ${energy} of 5` : ''
                     }${hasNote ? ', has daily note' : ''}${
+                      vraylarTaken ? ', Vraylar taken' : ''
+                    }${
                       tileSleep !== null ? `, Sleep ${tileSleep} hours` : ''
                     }`}
                     className={`relative min-w-0 w-full min-h-[68px] sm:min-h-[74px] flex flex-col justify-between rounded-xl px-[3px] sm:px-1 py-1 border transition active:scale-[0.97] overflow-hidden ${surfaceClasses} ${highlightClasses}`}
@@ -295,9 +298,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Tier 2: Middle row — Empty left, dead-center Mood digit, Note icon right */}
+                    {/* Tier 2: Middle row — Faint Pill icon left, dead-center Mood digit, Note icon right */}
                     <div className="grid grid-cols-[1fr_auto_1fr] items-center w-full min-w-0 flex-1 my-0.5 min-h-[16px]">
-                      <div aria-hidden="true" />
+                      <div className="justify-self-start flex items-center min-w-0">
+                        {vraylarTaken && (
+                          <Pill
+                            strokeWidth={1.75}
+                            className={`w-[9.5px] h-[9.5px] sm:w-[10.5px] sm:h-[10.5px] shrink-0 ${
+                              !cell.inCurrentMonth
+                                ? 'text-white/10'
+                                : showEnergyFill && energy && energy >= 4
+                                ? 'text-white/25'
+                                : 'text-white/20'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
                       <div className="justify-self-center flex items-center justify-center">
                         {showMoodOnCalendar && mood && (
                           <span
