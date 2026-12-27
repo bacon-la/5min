@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   Check,
   ChevronDown,
   ChevronRight,
@@ -23,13 +25,19 @@ import {
 } from '../types';
 import { playFiveMinuteChime } from '../utils/audio';
 import { formatElapsedClock } from '../utils/dates';
+import { computeTimerElapsedSeconds } from '../utils/timerNotifications';
 
 interface TimerOverlayProps {
   timer: ActiveTimer | null;
   linkedItem?: ListItem | null;
   hiddenForModal?: boolean;
+  expandSignal?: number;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  notificationsSupported: boolean;
+  notificationPermission: NotificationPermission | 'unsupported';
+  notificationsEnabled: boolean;
+  onToggleNotifications: () => void;
   onTogglePause: () => void;
   onUpdateTimer: (patch: Partial<ActiveTimer>) => void;
   onCancel: () => void;
@@ -47,20 +55,17 @@ interface TimerOverlayProps {
 const FIVE_MIN_SECONDS = FIVE_MINUTE_THRESHOLD * 60;
 const DIFFICULTIES: Difficulty[] = [1, 2, 3, 4, 5];
 
-function computeElapsedSeconds(timer: ActiveTimer): number {
-  if (timer.isPaused) {
-    return Math.floor(timer.accumulatedSeconds);
-  }
-  const runningDelta = Math.max(0, (Date.now() - timer.segmentStartedAtMs) / 1000);
-  return Math.floor(timer.accumulatedSeconds + runningDelta);
-}
-
 export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   timer,
   linkedItem = null,
   hiddenForModal = false,
+  expandSignal = 0,
   soundEnabled,
   onToggleSound,
+  notificationsSupported,
+  notificationPermission,
+  notificationsEnabled,
+  onToggleNotifications,
   onTogglePause,
   onUpdateTimer,
   onCancel,
@@ -94,18 +99,32 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
     }
   }, [hasActiveTimer, timer?.category, timer?.sourceItemId, timer?.title]);
 
-  // Keep elapsed display synced on timer start/resume
+  // Restore from minimized state when requested from header pill or notification tap
+  useEffect(() => {
+    if (expandSignal > 0 && hasActiveTimer) {
+      setMinimized(false);
+    }
+  }, [expandSignal, hasActiveTimer]);
+
+  // Keep elapsed display synced on timer start/pause/resume/IDB reconcile
   useEffect(() => {
     if (timer) {
-      setElapsedSeconds(computeElapsedSeconds(timer));
+      setElapsedSeconds(computeTimerElapsedSeconds(timer));
     }
-  }, [timer?.segmentStartedAtMs, timer?.accumulatedSeconds]);
+  }, [
+    timer?.segmentStartedAtMs,
+    timer?.startedAtMs,
+    timer?.accumulatedSeconds,
+    timer?.accumulatedMs,
+    timer?.isPaused,
+    timer?.isRunning,
+  ]);
 
-  // Live tick synced to wall-clock timestamps (stays accurate if phone screen locks)
+  // Live tick synced to wall-clock timestamps (stays accurate if phone screen locks or tab backgrounds)
   useEffect(() => {
     if (!timer) return;
     const sync = () => {
-      const secs = computeElapsedSeconds(timer);
+      const secs = computeTimerElapsedSeconds(timer);
       setElapsedSeconds(secs);
       if (secs >= FIVE_MIN_SECONDS && !timer.fiveMinAlerted) {
         onUpdateTimer({ fiveMinAlerted: true });
@@ -115,10 +134,29 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
       }
     };
 
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        sync();
+      }
+    };
+
     sync();
-    if (timer.isPaused) return;
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', sync);
+
+    if (timer.isPaused) {
+      return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        window.removeEventListener('focus', sync);
+      };
+    }
+
     const id = window.setInterval(sync, 250);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', sync);
+    };
   }, [timer, soundEnabled, onUpdateTimer]);
 
   if (!timer || hiddenForModal) return null;
@@ -265,10 +303,45 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
               </span>
 
               <div className="flex items-center gap-1">
+                {notificationsSupported && (
+                  <button
+                    type="button"
+                    onClick={onToggleNotifications}
+                    disabled={notificationPermission === 'denied'}
+                    aria-label={
+                      notificationPermission === 'denied'
+                        ? 'Timer notifications blocked in browser'
+                        : notificationsEnabled && notificationPermission === 'granted'
+                        ? 'Disable timer notification'
+                        : 'Enable timer notification'
+                    }
+                    title={
+                      notificationPermission === 'denied'
+                        ? 'Blocked in browser'
+                        : notificationsEnabled && notificationPermission === 'granted'
+                        ? 'Disable timer notification'
+                        : 'Enable timer notification'
+                    }
+                    className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition ${
+                      notificationPermission === 'denied'
+                        ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-50 cursor-not-allowed'
+                        : notificationsEnabled && notificationPermission === 'granted'
+                        ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
+                        : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
+                    }`}
+                  >
+                    {notificationsEnabled && notificationPermission === 'granted' ? (
+                      <Bell className="w-4 h-4" />
+                    ) : (
+                      <BellOff className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onToggleSound}
                   aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+                  title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
                   className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
                 >
                   {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}
@@ -701,10 +774,45 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
         </span>
 
         <div className="flex items-center gap-1">
+          {notificationsSupported && (
+            <button
+              type="button"
+              onClick={onToggleNotifications}
+              disabled={notificationPermission === 'denied'}
+              aria-label={
+                notificationPermission === 'denied'
+                  ? 'Timer notifications blocked in browser'
+                  : notificationsEnabled && notificationPermission === 'granted'
+                  ? 'Disable timer notification'
+                  : 'Enable timer notification'
+              }
+              title={
+                notificationPermission === 'denied'
+                  ? 'Blocked in browser'
+                  : notificationsEnabled && notificationPermission === 'granted'
+                  ? 'Disable timer notification'
+                  : 'Enable timer notification'
+              }
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition ${
+                notificationPermission === 'denied'
+                  ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-50 cursor-not-allowed'
+                  : notificationsEnabled && notificationPermission === 'granted'
+                  ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
+                  : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
+              }`}
+            >
+              {notificationsEnabled && notificationPermission === 'granted' ? (
+                <Bell className="w-4 h-4" />
+              ) : (
+                <BellOff className="w-4 h-4" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleSound}
             aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+            title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}

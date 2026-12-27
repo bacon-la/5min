@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Play, Plus } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, CalendarDays, HardDriveDownload, ListChecks, Pause, Play, Plus } from 'lucide-react';
 import { BackupBanner } from './components/BackupBanner';
 import { BackupView } from './components/BackupView';
 import { CalendarView } from './components/CalendarView';
@@ -12,14 +12,28 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { StatsView } from './components/StatsView';
 import { TimerOverlay } from './components/TimerOverlay';
 import { useAppStore } from './hooks/useAppStore';
-import { ActiveTab, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
-import { formatReadableDate, formatShortWeekLabel, getTodayKey } from './utils/dates';
+import { ActiveTab, ActiveTimer, Category, Difficulty, FIVE_MINUTE_THRESHOLD, ListItem } from './types';
+import { formatElapsedClock, formatReadableDate, formatShortWeekLabel, getTodayKey } from './utils/dates';
 import {
   backupJsonToGoogleDrive,
   hasDriveLinked,
   requestDriveAccessToken,
   setLastDriveBackupAt,
 } from './utils/googleDrive';
+import {
+  TIMER_SW_CHANNEL_NAME,
+  TimerSwActionMessage,
+  clearTimerNotification,
+  computeTimerElapsedSeconds,
+  formatCompactHeaderClock,
+  getNotificationPermission,
+  getTimerNotificationsEnabled,
+  isTimerNotificationsSupported,
+  registerTimerServiceWorker,
+  setTimerNotificationsEnabled,
+  showOrUpdateTimerNotification,
+  toNotificationRecord,
+} from './utils/timerNotifications';
 
 const ACTIVE_LIST_TAB_KEY = 'fivemin_active_list_tab';
 
@@ -60,9 +74,11 @@ export default function App() {
     updateSettings,
     startTimer,
     pauseTimer,
+    resumeTimer,
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,
+    reconcileTimerWithIdb,
     buildBackupJson,
     markBackupCompleted,
     exportJson,
@@ -89,6 +105,21 @@ export default function App() {
   const [bannerDismissedAtCount, setBannerDismissedAtCount] = useState<number | null>(null);
   const [bannerDriveBusy, setBannerDriveBusy] = useState(false);
   const [bannerDriveError, setBannerDriveError] = useState<string | null>(null);
+  const [timerExpandSignal, setTimerExpandSignal] = useState(0);
+  const [notificationsSupported] = useState(() => isTimerNotificationsSupported());
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermission());
+  const [timerNotificationsEnabled, setTimerNotificationsEnabledState] = useState(() =>
+    getTimerNotificationsEnabled()
+  );
+  const [liveElapsedSeconds, setLiveElapsedSeconds] = useState(() =>
+    activeTimer ? computeTimerElapsedSeconds(activeTimer) : 0
+  );
+
+  const activeTimerRef = useRef<ActiveTimer | null>(activeTimer);
+  activeTimerRef.current = activeTimer;
+  const handledSwEventsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     try {
@@ -103,6 +134,8 @@ export default function App() {
         (item) => item.id === activeTimer.sourceItemId
       ) ?? null
     : null;
+  const activeTimerLinkedTitleRef = useRef<string | undefined>(activeTimerLinkedItem?.title);
+  activeTimerLinkedTitleRef.current = activeTimerLinkedItem?.title;
 
   useEffect(() => {
     if (!toast) return;
@@ -128,12 +161,231 @@ export default function App() {
     );
   }, [resurfacedNotice]);
 
-  const openManualLog = (preset: ManualLogPreset) => {
+  const openManualLog = useCallback((preset: ManualLogPreset) => {
     setManualLogPreset(preset);
     setManualLogOpen(true);
-  };
+  }, []);
 
-  const handleJustStartTimer = (category: Category) => {
+  const openFinishModalForTimer = useCallback(
+    (timer: ActiveTimer) => {
+      const secs = computeTimerElapsedSeconds(timer);
+      const minutes = Math.max(1, Math.round(secs / 60));
+      pauseTimer();
+      openManualLog({
+        category: timer.category,
+        title: timer.title,
+        sourceItemId: timer.sourceItemId,
+        difficulty: timer.difficulty,
+        minutes,
+        date: getTodayKey(),
+        startedAt: timer.startedAt,
+        initialCompletedSubItemIds: timer.initialCompletedSubItemIds ?? [],
+        fromTimer: true,
+      });
+    },
+    [pauseTimer, openManualLog]
+  );
+
+  // Register notification-only Service Worker safely on mount (never requests permission automatically)
+  useEffect(() => {
+    if (!notificationsSupported) return;
+    void registerTimerServiceWorker();
+  }, [notificationsSupported]);
+
+  // Reconcile IndexedDB timer state on mount, visibilitychange, and window focus
+  useEffect(() => {
+    let active = true;
+    const syncFromClockAndIdb = async () => {
+      if (activeTimerRef.current) {
+        setLiveElapsedSeconds(computeTimerElapsedSeconds(activeTimerRef.current));
+      }
+      if (notificationsSupported) {
+        setNotificationPermission(getNotificationPermission());
+      }
+      const { pendingFinish } = await reconcileTimerWithIdb();
+      if (!active) return;
+      if (activeTimerRef.current) {
+        setLiveElapsedSeconds(computeTimerElapsedSeconds(activeTimerRef.current));
+      }
+      if (pendingFinish) {
+        openFinishModalForTimer(pendingFinish);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromClockAndIdb();
+      }
+    };
+
+    const handleFocus = () => {
+      void syncFromClockAndIdb();
+    };
+
+    void syncFromClockAndIdb();
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [notificationsSupported, reconcileTimerWithIdb, openFinishModalForTimer]);
+
+  // Listen for Service Worker notification action messages (Pause / Resume / Finish / Open)
+  useEffect(() => {
+    const handleActionMessage = (raw: unknown) => {
+      if (!raw || typeof raw !== 'object') return;
+      const msg = raw as Partial<TimerSwActionMessage>;
+      if (msg.type !== 'FIVEMIN_TIMER_ACTION') return;
+      if (msg.eventId) {
+        if (handledSwEventsRef.current.has(msg.eventId)) return;
+        handledSwEventsRef.current.add(msg.eventId);
+        if (handledSwEventsRef.current.size > 30) {
+          const oldest = handledSwEventsRef.current.values().next().value;
+          if (oldest) handledSwEventsRef.current.delete(oldest);
+        }
+      }
+
+      if (msg.action === 'pause') {
+        pauseTimer();
+      } else if (msg.action === 'resume') {
+        resumeTimer();
+      } else if (msg.action === 'finish') {
+        if (activeTimerRef.current) {
+          openFinishModalForTimer(activeTimerRef.current);
+        }
+      } else if (msg.action === 'open') {
+        setTimerExpandSignal((n) => n + 1);
+      }
+    };
+
+    const onSwMessage = (event: MessageEvent) => {
+      handleActionMessage(event.data);
+    };
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(TIMER_SW_CHANNEL_NAME);
+        channel.onmessage = (event: MessageEvent) => {
+          handleActionMessage(event.data);
+        };
+      }
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
+      if (channel) {
+        channel.close();
+      }
+    };
+  }, [pauseTimer, resumeTimer, openFinishModalForTimer]);
+
+  // Keep live elapsed seconds updated for the sticky header badge & document.title
+  useEffect(() => {
+    if (!activeTimer) {
+      setLiveElapsedSeconds(0);
+      return;
+    }
+    const sync = () => {
+      setLiveElapsedSeconds(computeTimerElapsedSeconds(activeTimer));
+    };
+    sync();
+    if (activeTimer.isPaused) return;
+    const id = window.setInterval(sync, 500);
+    return () => window.clearInterval(id);
+  }, [activeTimer]);
+
+  // Live browser tab title while a timer is active
+  useEffect(() => {
+    if (!activeTimer) {
+      document.title = 'FiveMin';
+      return;
+    }
+    const clock = formatElapsedClock(liveElapsedSeconds);
+    document.title = activeTimer.isPaused ? `Paused ${clock} · FiveMin` : `${clock} · FiveMin`;
+  }, [activeTimer, liveElapsedSeconds]);
+
+  useEffect(() => {
+    return () => {
+      document.title = 'FiveMin';
+    };
+  }, []);
+
+  // Automatically post, update, or clear the single-slot SW timer notification when opted in
+  useEffect(() => {
+    if (!notificationsSupported) return;
+    if (activeTimer && timerNotificationsEnabled && notificationPermission === 'granted') {
+      const record = toNotificationRecord(activeTimer, activeTimerLinkedItem?.title);
+      void showOrUpdateTimerNotification(record);
+    } else {
+      void clearTimerNotification();
+    }
+  }, [
+    notificationsSupported,
+    timerNotificationsEnabled,
+    notificationPermission,
+    activeTimer?.category,
+    activeTimer?.title,
+    activeTimer?.isPaused,
+    activeTimer?.isRunning,
+    activeTimer?.startedAtMs,
+    activeTimer?.accumulatedMs,
+    activeTimer?.updatedAt,
+    activeTimerLinkedItem?.title,
+  ]);
+
+  const handleToggleTimerNotifications = useCallback(async () => {
+    if (!notificationsSupported) return;
+
+    if (timerNotificationsEnabled && notificationPermission === 'granted') {
+      setTimerNotificationsEnabled(false);
+      setTimerNotificationsEnabledState(false);
+      await clearTimerNotification();
+      return;
+    }
+
+    let perm = getNotificationPermission();
+    if (perm === 'default') {
+      try {
+        perm = await Notification.requestPermission();
+      } catch {
+        perm = getNotificationPermission();
+      }
+    }
+    setNotificationPermission(perm);
+
+    if (perm === 'granted') {
+      setTimerNotificationsEnabled(true);
+      setTimerNotificationsEnabledState(true);
+      await registerTimerServiceWorker();
+      if (activeTimerRef.current) {
+        const record = toNotificationRecord(
+          activeTimerRef.current,
+          activeTimerLinkedTitleRef.current
+        );
+        await showOrUpdateTimerNotification(record);
+      }
+    } else {
+      setTimerNotificationsEnabled(false);
+      setTimerNotificationsEnabledState(false);
+    }
+  }, [notificationsSupported, timerNotificationsEnabled, notificationPermission]);
+
+  const handleHeaderCategoryTimerClick = (category: Category) => {
+    if (activeTimer && activeTimer.category === category) {
+      setTimerExpandSignal((n) => n + 1);
+      return;
+    }
     startTimer({ category });
   };
 
@@ -347,12 +599,12 @@ export default function App() {
     <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col">
       {/* Top App Bar — sticky single-row header with brand + icon-only play actions & compact Quick Log */}
       <header className="sticky top-0 z-30 min-h-14 pt-[env(safe-area-inset-top,0px)] bg-[#12161b]/92 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-6xl mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-6xl mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
           {/* Zone 1: Brand wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="font-mono text-lg font-bold tracking-tight text-[#f2f4f7] whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-2"
+            className="font-mono text-lg font-bold tracking-tight text-[#f2f4f7] whitespace-nowrap shrink-0 min-h-[44px] flex items-center gap-1.5 sm:gap-2"
           >
             <img
               src={`${import.meta.env.BASE_URL}icon.svg`}
@@ -384,29 +636,87 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Quick start play buttons + compact Quick Log */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Zone 3: Quick start play buttons (or live elapsed timer readout) + compact Quick Log */}
+          <div className="flex items-center gap-1.5 shrink-0 min-w-0">
             <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
-            <button
-              type="button"
-              onClick={() => handleJustStartTimer('accomplishment')}
-              aria-label="Start Accomplishment"
-              title="Start Accomplishment"
-              className="w-9 h-9 rounded-lg bg-[#d68563] text-[#12161b] hover:bg-[#df9474] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
-            >
-              <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleJustStartTimer('pleasure')}
-              aria-label="Start Pleasure"
-              title="Start Pleasure"
-              className="w-9 h-9 rounded-lg bg-[#85ab8e] text-[#12161b] hover:bg-[#95ba9e] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
-            >
-              <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
-            </button>
+            {(() => {
+              const accActive = activeTimer?.category === 'accomplishment';
+              const accClock = accActive ? formatCompactHeaderClock(liveElapsedSeconds) : '';
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleHeaderCategoryTimerClick('accomplishment')}
+                  aria-label={
+                    accActive
+                      ? `Accomplishment timer ${activeTimer.isPaused ? 'paused' : 'running'} at ${accClock} — open timer`
+                      : 'Start Accomplishment'
+                  }
+                  title={
+                    accActive
+                      ? `Accomplishment ${activeTimer.isPaused ? 'paused' : 'running'} (${accClock})`
+                      : 'Start Accomplishment'
+                  }
+                  className={`h-9 rounded-lg bg-[#d68563] text-[#12161b] hover:bg-[#df9474] flex items-center justify-center shrink-0 active:scale-95 transition-transform ${
+                    accActive
+                      ? `px-2 min-w-[36px] gap-1 ${activeTimer.isPaused ? 'opacity-80' : ''}`
+                      : 'w-9'
+                  }`}
+                >
+                  {accActive ? (
+                    <>
+                      {activeTimer.isPaused && (
+                        <Pause className="w-2.5 h-2.5 fill-current shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="text-[11px] font-semibold font-mono tabular-nums whitespace-nowrap leading-none">
+                        {accClock}
+                      </span>
+                    </>
+                  ) : (
+                    <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })()}
+            {(() => {
+              const pleActive = activeTimer?.category === 'pleasure';
+              const pleClock = pleActive ? formatCompactHeaderClock(liveElapsedSeconds) : '';
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleHeaderCategoryTimerClick('pleasure')}
+                  aria-label={
+                    pleActive
+                      ? `Pleasure timer ${activeTimer.isPaused ? 'paused' : 'running'} at ${pleClock} — open timer`
+                      : 'Start Pleasure'
+                  }
+                  title={
+                    pleActive
+                      ? `Pleasure ${activeTimer.isPaused ? 'paused' : 'running'} (${pleClock})`
+                      : 'Start Pleasure'
+                  }
+                  className={`h-9 rounded-lg bg-[#85ab8e] text-[#12161b] hover:bg-[#95ba9e] flex items-center justify-center shrink-0 active:scale-95 transition-transform ${
+                    pleActive
+                      ? `px-2 min-w-[36px] gap-1 ${activeTimer.isPaused ? 'opacity-80' : ''}`
+                      : 'w-9'
+                  }`}
+                >
+                  {pleActive ? (
+                    <>
+                      {activeTimer.isPaused && (
+                        <Pause className="w-2.5 h-2.5 fill-current shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="text-[11px] font-semibold font-mono tabular-nums whitespace-nowrap leading-none">
+                        {pleClock}
+                      </span>
+                    </>
+                  ) : (
+                    <Play className="w-4 h-4 fill-current translate-x-[0.5px]" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={() => openManualLog({ category: 'accomplishment', date: getTodayKey() })}
@@ -579,8 +889,13 @@ export default function App() {
         timer={activeTimer}
         linkedItem={activeTimerLinkedItem}
         hiddenForModal={manualLogOpen && Boolean(manualLogPreset?.fromTimer)}
+        expandSignal={timerExpandSignal}
         soundEnabled={data.settings.timerSoundEnabled}
         onToggleSound={() => updateSettings({ timerSoundEnabled: !data.settings.timerSoundEnabled })}
+        notificationsSupported={notificationsSupported}
+        notificationPermission={notificationPermission}
+        notificationsEnabled={timerNotificationsEnabled}
+        onToggleNotifications={handleToggleTimerNotifications}
         onTogglePause={togglePauseTimer}
         onUpdateTimer={updateActiveTimer}
         onCancel={cancelTimer}

@@ -96,6 +96,12 @@ export interface ActiveTimer {
   accumulatedSeconds: number;
   isPaused: boolean;
   fiveMinAlerted: boolean;
+  /** Additive wall-clock fields mirrored to IndexedDB for Service Worker timer notifications */
+  startedAtMs?: number | null;
+  accumulatedMs?: number;
+  isRunning?: boolean;
+  startClockMs?: number;
+  updatedAt?: number;
 }
 
 export type ActiveTab = 'home' | 'lists' | 'stats' | 'backup';

@@ -19,6 +19,12 @@ import {
   setLastDriveBackupAt,
   setLastLocalBackupAt,
 } from '../utils/googleDrive';
+import {
+  clearActiveTimerFromIdb,
+  readActiveTimerFromIdb,
+  toNotificationRecord,
+  writeActiveTimerToIdb,
+} from '../utils/timerNotifications';
 
 const STORAGE_KEY = 'fivemin_ba_data_v1';
 const TIMER_STORAGE_KEY = 'fivemin_ba_active_timer_v1';
@@ -597,6 +603,40 @@ function loadInitialState(): { data: AppData; initialReturnedTitles: string[] } 
   }
 }
 
+function normalizeActiveTimer(raw: ActiveTimer): ActiveTimer {
+  const isRunning = typeof raw.isRunning === 'boolean' ? raw.isRunning : !raw.isPaused;
+  const accumulatedMs =
+    typeof raw.accumulatedMs === 'number' && Number.isFinite(raw.accumulatedMs)
+      ? Math.max(0, raw.accumulatedMs)
+      : Math.max(0, Math.round((raw.accumulatedSeconds || 0) * 1000));
+  const startedAtMs = isRunning
+    ? typeof raw.startedAtMs === 'number' && Number.isFinite(raw.startedAtMs)
+      ? raw.startedAtMs
+      : raw.segmentStartedAtMs
+    : null;
+  const parsedStartedAt = raw.startedAt ? Date.parse(raw.startedAt) : Number.NaN;
+  const startClockMs =
+    typeof raw.startClockMs === 'number' && Number.isFinite(raw.startClockMs)
+      ? raw.startClockMs
+      : !Number.isNaN(parsedStartedAt)
+      ? parsedStartedAt
+      : raw.segmentStartedAtMs;
+  const updatedAt =
+    typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
+
+  return {
+    ...raw,
+    isRunning,
+    isPaused: !isRunning,
+    accumulatedMs,
+    accumulatedSeconds: accumulatedMs / 1000,
+    startedAtMs,
+    segmentStartedAtMs: startedAtMs ?? raw.segmentStartedAtMs,
+    startClockMs,
+    updatedAt,
+  };
+}
+
 function loadInitialTimer(): ActiveTimer | null {
   try {
     const raw = localStorage.getItem(TIMER_STORAGE_KEY);
@@ -605,7 +645,7 @@ function loadInitialTimer(): ActiveTimer | null {
     if (!parsed || (parsed.category !== 'accomplishment' && parsed.category !== 'pleasure')) {
       return null;
     }
-    return parsed;
+    return normalizeActiveTimer(parsed);
   } catch {
     return null;
   }
@@ -650,6 +690,8 @@ export function useAppStore() {
   );
   const dataRef = useRef<AppData>(data);
   dataRef.current = data;
+  const activeTimerRef = useRef<ActiveTimer | null>(activeTimer);
+  activeTimerRef.current = activeTimer;
   const noticeCounterRef = useRef<number>(1);
 
   // Auto-save to localStorage on every state update
@@ -1683,7 +1725,8 @@ export function useAppStore() {
       const initialCompletedSubItemIds = linked
         ? (linked.subtasks ?? []).filter((s) => s.completed).map((s) => s.id)
         : [];
-      setActiveTimer({
+      const resolvedTitle = input.title?.trim() || linked?.title?.trim() || undefined;
+      const nextTimer: ActiveTimer = {
         category: input.category,
         title: input.title?.trim() || undefined,
         difficulty: input.difficulty ?? (input.category === 'pleasure' ? 2 : 3),
@@ -1694,48 +1737,188 @@ export function useAppStore() {
         accumulatedSeconds: 0,
         isPaused: false,
         fiveMinAlerted: false,
-      });
+        startedAtMs: nowMs,
+        accumulatedMs: 0,
+        isRunning: true,
+        startClockMs: nowMs,
+        updatedAt: nowMs,
+      };
+      activeTimerRef.current = nextTimer;
+      setActiveTimer(nextTimer);
+      void writeActiveTimerToIdb(toNotificationRecord(nextTimer, resolvedTitle));
     },
     [data.tasks, data.pleasureItems]
   );
 
   const pauseTimer = useCallback(() => {
-    setActiveTimer((prev) => {
-      if (!prev || prev.isPaused) return prev;
-      const elapsedSegment = Math.max(0, (Date.now() - prev.segmentStartedAtMs) / 1000);
-      return {
-        ...prev,
-        isPaused: true,
-        accumulatedSeconds: prev.accumulatedSeconds + elapsedSegment,
-      };
-    });
+    const prev = activeTimerRef.current;
+    if (!prev || prev.isPaused) return;
+    const nowMs = Date.now();
+    const prevStartedAtMs =
+      typeof prev.startedAtMs === 'number' ? prev.startedAtMs : prev.segmentStartedAtMs;
+    const prevAccumulatedMs =
+      typeof prev.accumulatedMs === 'number'
+        ? prev.accumulatedMs
+        : Math.round(prev.accumulatedSeconds * 1000);
+    const elapsedSegmentMs = Math.max(0, nowMs - prevStartedAtMs);
+    const nextAccumulatedMs = prevAccumulatedMs + elapsedSegmentMs;
+    const nextTimer: ActiveTimer = {
+      ...prev,
+      isPaused: true,
+      isRunning: false,
+      startedAtMs: null,
+      accumulatedMs: nextAccumulatedMs,
+      accumulatedSeconds: nextAccumulatedMs / 1000,
+      updatedAt: nowMs,
+    };
+    activeTimerRef.current = nextTimer;
+    setActiveTimer(nextTimer);
+    const list = nextTimer.category === 'accomplishment' ? dataRef.current.tasks : dataRef.current.pleasureItems;
+    const linkedTitle = nextTimer.sourceItemId
+      ? list.find((item) => item.id === nextTimer.sourceItemId)?.title
+      : undefined;
+    void writeActiveTimerToIdb(toNotificationRecord(nextTimer, linkedTitle));
+  }, []);
+
+  const resumeTimer = useCallback(() => {
+    const prev = activeTimerRef.current;
+    if (!prev || !prev.isPaused) return;
+    const nowMs = Date.now();
+    const prevAccumulatedMs =
+      typeof prev.accumulatedMs === 'number'
+        ? prev.accumulatedMs
+        : Math.round(prev.accumulatedSeconds * 1000);
+    const nextTimer: ActiveTimer = {
+      ...prev,
+      isPaused: false,
+      isRunning: true,
+      startedAtMs: nowMs,
+      segmentStartedAtMs: nowMs,
+      accumulatedMs: prevAccumulatedMs,
+      accumulatedSeconds: prevAccumulatedMs / 1000,
+      updatedAt: nowMs,
+    };
+    activeTimerRef.current = nextTimer;
+    setActiveTimer(nextTimer);
+    const list = nextTimer.category === 'accomplishment' ? dataRef.current.tasks : dataRef.current.pleasureItems;
+    const linkedTitle = nextTimer.sourceItemId
+      ? list.find((item) => item.id === nextTimer.sourceItemId)?.title
+      : undefined;
+    void writeActiveTimerToIdb(toNotificationRecord(nextTimer, linkedTitle));
   }, []);
 
   const togglePauseTimer = useCallback(() => {
+    const prev = activeTimerRef.current;
+    if (!prev) return;
+    if (prev.isPaused) {
+      resumeTimer();
+    } else {
+      pauseTimer();
+    }
+  }, [pauseTimer, resumeTimer]);
+
+  const updateActiveTimer = useCallback((patch: Partial<ActiveTimer>) => {
     setActiveTimer((prev) => {
       if (!prev) return null;
-      if (prev.isPaused) {
-        return {
-          ...prev,
-          isPaused: false,
-          segmentStartedAtMs: Date.now(),
-        };
-      }
-      const elapsedSegment = Math.max(0, (Date.now() - prev.segmentStartedAtMs) / 1000);
-      return {
+      const shouldTouchIdb =
+        patch.title !== undefined ||
+        patch.category !== undefined ||
+        patch.isPaused !== undefined ||
+        patch.isRunning !== undefined ||
+        patch.accumulatedMs !== undefined ||
+        patch.startedAtMs !== undefined;
+      const next = normalizeActiveTimer({
         ...prev,
-        isPaused: true,
-        accumulatedSeconds: prev.accumulatedSeconds + elapsedSegment,
-      };
+        ...patch,
+        updatedAt: shouldTouchIdb ? Date.now() : prev.updatedAt,
+      });
+      activeTimerRef.current = next;
+      if (shouldTouchIdb) {
+        const list = next.category === 'accomplishment' ? dataRef.current.tasks : dataRef.current.pleasureItems;
+        const linkedTitle = next.sourceItemId
+          ? list.find((item) => item.id === next.sourceItemId)?.title
+          : undefined;
+        void writeActiveTimerToIdb(toNotificationRecord(next, linkedTitle));
+      }
+      return next;
     });
   }, []);
 
-  const updateActiveTimer = useCallback((patch: Partial<ActiveTimer>) => {
-    setActiveTimer((prev) => (prev ? { ...prev, ...patch } : null));
+  const cancelTimer = useCallback(() => {
+    activeTimerRef.current = null;
+    setActiveTimer(null);
+    void clearActiveTimerFromIdb();
   }, []);
 
-  const cancelTimer = useCallback(() => {
-    setActiveTimer(null);
+  const reconcileTimerWithIdb = useCallback(async (): Promise<{
+    pendingFinish: ActiveTimer | null;
+  }> => {
+    const idbRecord = await readActiveTimerFromIdb();
+    const current = activeTimerRef.current;
+
+    if (!idbRecord) {
+      if (current) {
+        const list =
+          current.category === 'accomplishment'
+            ? dataRef.current.tasks
+            : dataRef.current.pleasureItems;
+        const linkedTitle = current.sourceItemId
+          ? list.find((item) => item.id === current.sourceItemId)?.title
+          : undefined;
+        void writeActiveTimerToIdb(toNotificationRecord(current, linkedTitle));
+      }
+      return { pendingFinish: null };
+    }
+
+    const currentUpdatedAt = current?.updatedAt ?? 0;
+    const hasPendingFinish = idbRecord.pendingAction === 'finish';
+    const isIdbNewer = !current || idbRecord.updatedAt > currentUpdatedAt || hasPendingFinish;
+
+    if (!isIdbNewer) {
+      if (current && currentUpdatedAt > idbRecord.updatedAt) {
+        const list =
+          current.category === 'accomplishment'
+            ? dataRef.current.tasks
+            : dataRef.current.pleasureItems;
+        const linkedTitle = current.sourceItemId
+          ? list.find((item) => item.id === current.sourceItemId)?.title
+          : undefined;
+        void writeActiveTimerToIdb(toNotificationRecord(current, linkedTitle));
+      }
+      return { pendingFinish: null };
+    }
+
+    const merged: ActiveTimer = normalizeActiveTimer({
+      category: idbRecord.category,
+      title: idbRecord.taskTitle ?? current?.title,
+      difficulty: current?.difficulty ?? (idbRecord.category === 'pleasure' ? 2 : 3),
+      sourceItemId:
+        current && current.category === idbRecord.category ? current.sourceItemId : undefined,
+      startedAt: current?.startedAt ?? new Date(idbRecord.startClockMs).toISOString(),
+      initialCompletedSubItemIds: current?.initialCompletedSubItemIds ?? [],
+      segmentStartedAtMs:
+        idbRecord.startedAtMs ?? current?.segmentStartedAtMs ?? idbRecord.startClockMs,
+      accumulatedSeconds: idbRecord.accumulatedMs / 1000,
+      isPaused: !idbRecord.isRunning,
+      fiveMinAlerted: current?.fiveMinAlerted ?? false,
+      startedAtMs: idbRecord.isRunning ? idbRecord.startedAtMs : null,
+      accumulatedMs: idbRecord.accumulatedMs,
+      isRunning: idbRecord.isRunning,
+      startClockMs: idbRecord.startClockMs,
+      updatedAt: idbRecord.updatedAt,
+    });
+
+    activeTimerRef.current = merged;
+    setActiveTimer(merged);
+
+    if (hasPendingFinish) {
+      const cleanedRecord = { ...idbRecord };
+      delete cleanedRecord.pendingAction;
+      await writeActiveTimerToIdb(cleanedRecord);
+      return { pendingFinish: merged };
+    }
+
+    return { pendingFinish: null };
   }, []);
 
   // Export & Import JSON
@@ -1929,9 +2112,11 @@ export function useAppStore() {
     updateSettings,
     startTimer,
     pauseTimer,
+    resumeTimer,
     togglePauseTimer,
     updateActiveTimer,
     cancelTimer,
+    reconcileTimerWithIdb,
     buildBackupJson,
     markBackupCompleted,
     exportJson,
