@@ -37,6 +37,7 @@ interface TimerOverlayProps {
   notificationsSupported: boolean;
   notificationPermission: NotificationPermission | 'unsupported';
   notificationsEnabled: boolean;
+  notificationError?: string | null;
   onToggleNotifications: () => void;
   onTogglePause: () => void;
   onUpdateTimer: (patch: Partial<ActiveTimer>) => void;
@@ -65,6 +66,7 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
   notificationsSupported,
   notificationPermission,
   notificationsEnabled,
+  notificationError = null,
   onToggleNotifications,
   onTogglePause,
   onUpdateTimer,
@@ -287,74 +289,84 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
         <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-white/[0.08] bg-[#12161b]">
           <div className="w-full max-w-lg mx-auto space-y-3">
             {/* Top Utility Bar */}
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setMinimized(true)}
-                aria-label="Minimize timer"
-                className="min-h-[40px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#c7d0db] hover:text-[#f2f4f7] flex items-center gap-1.5 transition"
-              >
-                <ChevronDown className="w-4 h-4" />
-                <span>Minimize</span>
-              </button>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMinimized(true)}
+                  aria-label="Minimize timer"
+                  className="min-h-[40px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#c7d0db] hover:text-[#f2f4f7] flex items-center gap-1.5 transition shrink-0"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                  <span>Minimize</span>
+                </button>
 
-              <span className="font-mono text-xs font-bold" style={{ color: accentHex }}>
-                {isAcc ? 'Accomplishment Timer' : 'Pleasure Timer'}
-              </span>
+                <span className="font-mono text-xs font-bold truncate min-w-0" style={{ color: accentHex }}>
+                  {isAcc ? 'Accomplishment Timer' : 'Pleasure Timer'}
+                </span>
 
-              <div className="flex items-center gap-1">
-                {notificationsSupported && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {notificationsSupported && (
+                    <button
+                      type="button"
+                      onClick={onToggleNotifications}
+                      aria-label={
+                        notificationPermission === 'denied'
+                          ? 'Timer notifications blocked in browser'
+                          : notificationsEnabled && notificationPermission === 'granted'
+                          ? 'Disable timer notification'
+                          : 'Enable timer notification'
+                      }
+                      title={
+                        notificationPermission === 'denied'
+                          ? 'Blocked in browser'
+                          : notificationsEnabled && notificationPermission === 'granted'
+                          ? 'Disable timer notification'
+                          : 'Enable timer notification'
+                      }
+                      className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition ${
+                        notificationPermission === 'denied'
+                          ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-60 hover:opacity-80'
+                          : notificationsEnabled && notificationPermission === 'granted'
+                          ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
+                          : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
+                      }`}
+                    >
+                      {notificationsEnabled && notificationPermission === 'granted' ? (
+                        <Bell className="w-4 h-4" />
+                      ) : (
+                        <BellOff className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={onToggleNotifications}
-                    disabled={notificationPermission === 'denied'}
-                    aria-label={
-                      notificationPermission === 'denied'
-                        ? 'Timer notifications blocked in browser'
-                        : notificationsEnabled && notificationPermission === 'granted'
-                        ? 'Disable timer notification'
-                        : 'Enable timer notification'
-                    }
-                    title={
-                      notificationPermission === 'denied'
-                        ? 'Blocked in browser'
-                        : notificationsEnabled && notificationPermission === 'granted'
-                        ? 'Disable timer notification'
-                        : 'Enable timer notification'
-                    }
-                    className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition ${
-                      notificationPermission === 'denied'
-                        ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-50 cursor-not-allowed'
-                        : notificationsEnabled && notificationPermission === 'granted'
-                        ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
-                        : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
-                    }`}
+                    onClick={onToggleSound}
+                    aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+                    title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
                   >
-                    {notificationsEnabled && notificationPermission === 'granted' ? (
-                      <Bell className="w-4 h-4" />
-                    ) : (
-                      <BellOff className="w-4 h-4" />
-                    )}
+                    {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onToggleSound}
-                  aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
-                  title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
-                >
-                  {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  aria-label="Discard timer"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7] transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={onCancel}
+                    aria-label="Discard timer"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7] transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
+              {notificationError && (
+                <p
+                  role="status"
+                  className="text-[11px] leading-snug text-[#9aa6b5] text-right truncate min-w-0"
+                  title={notificationError}
+                >
+                  {notificationError}
+                </p>
+              )}
             </div>
 
             {/* Compact Running Timer Display */}
@@ -758,74 +770,84 @@ export const TimerOverlay: React.FC<TimerOverlayProps> = ({
       aria-label="Activity timer"
     >
       {/* Top Bar */}
-      <div className="w-full max-w-lg mx-auto flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setMinimized(true)}
-          aria-label="Minimize timer"
-          className="min-h-[44px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#c7d0db] hover:text-[#f2f4f7] flex items-center gap-1.5 transition"
-        >
-          <ChevronDown className="w-4 h-4" />
-          <span>Minimize</span>
-        </button>
+      <div className="w-full max-w-lg mx-auto space-y-1">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMinimized(true)}
+            aria-label="Minimize timer"
+            className="min-h-[44px] px-3 rounded-xl bg-[#192028] border border-white/[0.08] text-xs font-medium text-[#c7d0db] hover:text-[#f2f4f7] flex items-center gap-1.5 transition shrink-0"
+          >
+            <ChevronDown className="w-4 h-4" />
+            <span>Minimize</span>
+          </button>
 
-        <span className="font-mono text-xs font-bold" style={{ color: accentHex }}>
-          {isAcc ? 'Accomplishment Timer' : 'Pleasure Timer'}
-        </span>
+          <span className="font-mono text-xs font-bold truncate min-w-0" style={{ color: accentHex }}>
+            {isAcc ? 'Accomplishment Timer' : 'Pleasure Timer'}
+          </span>
 
-        <div className="flex items-center gap-1">
-          {notificationsSupported && (
+          <div className="flex items-center gap-1 shrink-0">
+            {notificationsSupported && (
+              <button
+                type="button"
+                onClick={onToggleNotifications}
+                aria-label={
+                  notificationPermission === 'denied'
+                    ? 'Timer notifications blocked in browser'
+                    : notificationsEnabled && notificationPermission === 'granted'
+                    ? 'Disable timer notification'
+                    : 'Enable timer notification'
+                }
+                title={
+                  notificationPermission === 'denied'
+                    ? 'Blocked in browser'
+                    : notificationsEnabled && notificationPermission === 'granted'
+                    ? 'Disable timer notification'
+                    : 'Enable timer notification'
+                }
+                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition ${
+                  notificationPermission === 'denied'
+                    ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-60 hover:opacity-80'
+                    : notificationsEnabled && notificationPermission === 'granted'
+                    ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
+                    : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
+                }`}
+              >
+                {notificationsEnabled && notificationPermission === 'granted' ? (
+                  <Bell className="w-4 h-4" />
+                ) : (
+                  <BellOff className="w-4 h-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
-              onClick={onToggleNotifications}
-              disabled={notificationPermission === 'denied'}
-              aria-label={
-                notificationPermission === 'denied'
-                  ? 'Timer notifications blocked in browser'
-                  : notificationsEnabled && notificationPermission === 'granted'
-                  ? 'Disable timer notification'
-                  : 'Enable timer notification'
-              }
-              title={
-                notificationPermission === 'denied'
-                  ? 'Blocked in browser'
-                  : notificationsEnabled && notificationPermission === 'granted'
-                  ? 'Disable timer notification'
-                  : 'Enable timer notification'
-              }
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition ${
-                notificationPermission === 'denied'
-                  ? 'bg-[#192028] border-white/[0.06] text-[#6d7a89] opacity-50 cursor-not-allowed'
-                  : notificationsEnabled && notificationPermission === 'granted'
-                  ? 'bg-[#3d88ba]/18 border-[#3d88ba]/45 text-[#7cc0ef] hover:text-[#f2f4f7]'
-                  : 'bg-[#192028] border-white/[0.08] text-[#8492a3] hover:text-[#f2f4f7]'
-              }`}
+              onClick={onToggleSound}
+              aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+              title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
             >
-              {notificationsEnabled && notificationPermission === 'granted' ? (
-                <Bell className="w-4 h-4" />
-              ) : (
-                <BellOff className="w-4 h-4" />
-              )}
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
-            title={soundEnabled ? 'Mute 5-minute chime' : 'Enable 5-minute chime'}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#c7d0db] hover:text-[#f2f4f7] transition"
-          >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#8492a3]" />}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Discard timer"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7] transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Discard timer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#192028] border border-white/[0.08] text-[#9aa6b5] hover:text-[#f2f4f7] transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+        {notificationError && (
+          <p
+            role="status"
+            className="text-[11px] leading-snug text-[#9aa6b5] text-right truncate min-w-0"
+            title={notificationError}
+          >
+            {notificationError}
+          </p>
+        )}
       </div>
 
       {/* Main Center Display */}

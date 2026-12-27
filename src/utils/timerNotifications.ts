@@ -9,6 +9,7 @@ const TIMER_DB_NAME = 'fivemin-timer';
 const TIMER_DB_VERSION = 1;
 const TIMER_STORE_NAME = 'state';
 const TIMER_RECORD_KEY = 'active';
+const SW_ACTIVATION_TIMEOUT_MS = 5000;
 
 export type TimerSwAction = 'pause' | 'resume' | 'finish' | 'open';
 
@@ -29,7 +30,9 @@ export interface TimerNotificationRecord {
   pendingAction?: 'finish';
 }
 
-let cachedRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+export type TimerNotificationResult =
+  | { ok: true }
+  | { ok: false; error: string };
 
 export function isTimerNotificationsSupported(): boolean {
   return (
@@ -265,62 +268,89 @@ export async function clearActiveTimerFromIdb(): Promise<void> {
   });
 }
 
-function getTimerSwUrlAndScope(): { swUrl: string; scope: string } {
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  return {
-    swUrl: `${normalizedBase}timer-sw.js`,
-    scope: `${normalizedBase}timer-notifications/`,
-  };
+function formatShortError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    const clean = err.message.replace(/\s+/g, ' ').trim();
+    return clean.length > 90 ? `${clean.slice(0, 89)}…` : clean;
+  }
+  if (typeof err === 'string' && err.trim()) {
+    const clean = err.replace(/\s+/g, ' ').trim();
+    return clean.length > 90 ? `${clean.slice(0, 89)}…` : clean;
+  }
+  return fallback;
 }
 
-function waitForActiveWorker(reg: ServiceWorkerRegistration): Promise<ServiceWorkerRegistration> {
-  if (reg.active) return Promise.resolve(reg);
-  const sw = reg.installing || reg.waiting;
-  if (!sw) return Promise.resolve(reg);
-  return new Promise((resolve) => {
-    const done = () => {
-      sw.removeEventListener('statechange', onStateChange);
+/**
+ * Registers sw.js relative to document.baseURI (subpath-safe for /5min/ on GitHub Pages)
+ * and waits for an active ServiceWorkerRegistration with a 5-second timeout.
+ */
+export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    throw new Error('Service Worker unavailable');
+  }
+
+  const swUrl = new URL('sw.js', document.baseURI).href;
+  const registration = await navigator.serviceWorker.register(swUrl);
+
+  if (registration.active) {
+    return registration;
+  }
+
+  const pendingWorker = registration.installing || registration.waiting;
+
+  const activated = await new Promise<ServiceWorkerRegistration | null>((resolve) => {
+    let settled = false;
+    const finish = (reg: ServiceWorkerRegistration | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timerId);
+      if (pendingWorker) {
+        pendingWorker.removeEventListener('statechange', onStateChange);
+      }
       resolve(reg);
     };
+
     const onStateChange = () => {
-      if (sw.state === 'activated' || sw.state === 'redundant') {
-        done();
+      if (registration.active) {
+        finish(registration);
+      } else if (pendingWorker && pendingWorker.state === 'redundant') {
+        finish(null);
       }
     };
-    sw.addEventListener('statechange', onStateChange);
-    window.setTimeout(done, 2500);
-  });
-}
 
-export function registerTimerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (!isTimerNotificationsSupported()) return Promise.resolve(null);
-  if (cachedRegistrationPromise) return cachedRegistrationPromise;
+    const timerId = window.setTimeout(() => {
+      finish(registration.active ? registration : null);
+    }, SW_ACTIVATION_TIMEOUT_MS);
 
-  cachedRegistrationPromise = (async () => {
-    try {
-      const { swUrl, scope } = getTimerSwUrlAndScope();
-      const reg = await navigator.serviceWorker.register(swUrl, { scope });
-      return await waitForActiveWorker(reg);
-    } catch {
-      cachedRegistrationPromise = null;
-      return null;
+    if (pendingWorker) {
+      pendingWorker.addEventListener('statechange', onStateChange);
     }
-  })();
 
-  return cachedRegistrationPromise;
+    navigator.serviceWorker.ready
+      .then((readyReg) => {
+        if (readyReg && readyReg.active) {
+          finish(readyReg);
+        }
+      })
+      .catch(() => {
+        // Ignore ready rejection; statechange or timeout will settle
+      });
+  });
+
+  if (activated?.active) {
+    return activated;
+  }
+  if (registration.active) {
+    return registration;
+  }
+
+  throw new Error('Service Worker did not activate');
 }
 
-async function getExistingTimerRegistration(): Promise<ServiceWorkerRegistration | null> {
+export async function registerTimerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (!isTimerNotificationsSupported()) return null;
   try {
-    const { scope } = getTimerSwUrlAndScope();
-    const absoluteScope = new URL(scope, window.location.origin).href;
-    const existing = await navigator.serviceWorker.getRegistration(absoluteScope);
-    if (existing) {
-      return await waitForActiveWorker(existing);
-    }
-    return await registerTimerServiceWorker();
+    return await getActiveSwRegistration();
   } catch {
     return null;
   }
@@ -343,9 +373,7 @@ function formatStartClockTime(ms: number): string {
 }
 
 function getAppIconUrl(): string {
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  return new URL(`${normalizedBase}pwa-192x192.png`, window.location.origin).href;
+  return new URL('pwa-192x192.png', document.baseURI).href;
 }
 
 interface NotificationActionOption {
@@ -358,77 +386,105 @@ interface ExtendedNotificationOptions extends NotificationOptions {
   actions?: NotificationActionOption[];
 }
 
-export async function showOrUpdateTimerNotification(
+export async function showTimerNotification(
   record: TimerNotificationRecord
-): Promise<boolean> {
-  if (!isTimerNotificationsSupported()) return false;
-  if (getNotificationPermission() !== 'granted') return false;
+): Promise<TimerNotificationResult> {
+  if (!isTimerNotificationsSupported()) {
+    return { ok: false, error: 'Notifications unsupported in this browser' };
+  }
+
+  const permission = getNotificationPermission();
+  if (permission === 'denied') {
+    return { ok: false, error: 'Blocked in browser settings' };
+  }
+  if (permission !== 'granted') {
+    return { ok: false, error: 'Permission not granted' };
+  }
+
+  let reg: ServiceWorkerRegistration;
+  try {
+    reg = await getActiveSwRegistration();
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatShortError(err, 'Service Worker registration failed'),
+    };
+  }
+
+  const categoryLabel = record.category === 'pleasure' ? 'Pleasure' : 'Accomplishment';
+  const shortTask = truncateTaskTitle(record.taskTitle);
+  const startTimeStr = formatStartClockTime(record.startClockMs);
+  const iconUrl = getAppIconUrl();
+
+  let title: string;
+  let body: string;
+  let actions: NotificationActionOption[];
+
+  if (record.isRunning) {
+    title = shortTask
+      ? `${categoryLabel} running · ${shortTask}`
+      : `${categoryLabel} running`;
+    body = startTimeStr ? `Started at ${startTimeStr}` : 'Timer running';
+    actions = [
+      { action: 'pause', title: 'Pause' },
+      { action: 'finish', title: 'Finish' },
+    ];
+  } else {
+    const pausedClock = formatElapsedClock(Math.floor(record.accumulatedMs / 1000));
+    title = `${categoryLabel} paused`;
+    body = startTimeStr
+      ? `Paused at ${pausedClock} · Started ${startTimeStr}`
+      : `Paused at ${pausedClock}`;
+    actions = [
+      { action: 'resume', title: 'Resume' },
+      { action: 'finish', title: 'Finish' },
+    ];
+  }
+
+  const options: ExtendedNotificationOptions = {
+    body,
+    tag: TIMER_NOTIFICATION_TAG,
+    renotify: false,
+    requireInteraction: true,
+    icon: iconUrl,
+    badge: iconUrl,
+    data: { url: new URL('./', document.baseURI).href },
+    actions,
+  };
 
   try {
-    const reg = await getExistingTimerRegistration();
-    if (!reg || !reg.active) return false;
-
-    const categoryLabel = record.category === 'pleasure' ? 'Pleasure' : 'Accomplishment';
-    const shortTask = truncateTaskTitle(record.taskTitle);
-    const startTimeStr = formatStartClockTime(record.startClockMs);
-    const iconUrl = getAppIconUrl();
-
-    let title: string;
-    let body: string;
-    let actions: NotificationActionOption[];
-
-    if (record.isRunning) {
-      title = shortTask
-        ? `${categoryLabel} running · ${shortTask}`
-        : `${categoryLabel} running`;
-      body = startTimeStr ? `Started at ${startTimeStr}` : 'Timer running';
-      actions = [
-        { action: 'pause', title: 'Pause' },
-        { action: 'finish', title: 'Finish' },
-      ];
-    } else {
-      const pausedClock = formatElapsedClock(Math.floor(record.accumulatedMs / 1000));
-      title = `${categoryLabel} paused`;
-      body = startTimeStr
-        ? `Paused at ${pausedClock} · Started ${startTimeStr}`
-        : `Paused at ${pausedClock}`;
-      actions = [
-        { action: 'resume', title: 'Resume' },
-        { action: 'finish', title: 'Finish' },
-      ];
-    }
-
-    const options: ExtendedNotificationOptions = {
-      body,
-      tag: TIMER_NOTIFICATION_TAG,
-      renotify: false,
-      silent: true,
-      requireInteraction: true,
-      icon: iconUrl,
-      badge: iconUrl,
-      data: { url: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href },
-      actions,
-    };
-
     await reg.showNotification(title, options);
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof TypeError) {
+      try {
+        const { actions: _omitted, ...fallbackOptions } = options;
+        await reg.showNotification(title, fallbackOptions);
+        return { ok: true };
+      } catch (retryErr) {
+        return {
+          ok: false,
+          error: formatShortError(retryErr, 'Could not display notification'),
+        };
+      }
+    }
+    return {
+      ok: false,
+      error: formatShortError(err, 'Could not display notification'),
+    };
   }
 }
 
 export async function clearTimerNotification(): Promise<void> {
-  if (!isTimerNotificationsSupported()) return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
-    const { scope } = getTimerSwUrlAndScope();
-    const absoluteScope = new URL(scope, window.location.origin).href;
-    const reg = await navigator.serviceWorker.getRegistration(absoluteScope);
+    const reg =
+      (await navigator.serviceWorker.getRegistration(document.baseURI)) ??
+      (await navigator.serviceWorker.getRegistration());
     if (!reg) return;
-    const notifications = await reg.getNotifications({ tag: TIMER_NOTIFICATION_TAG });
-    for (const n of notifications) {
-      n.close();
-    }
+    const notes = await reg.getNotifications({ tag: TIMER_NOTIFICATION_TAG });
+    notes.forEach((n) => n.close());
   } catch {
-    // Ignore notification close failures
+    // Ignore notification close failures in restricted contexts/iframes
   }
 }

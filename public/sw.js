@@ -105,7 +105,7 @@ function truncateTaskTitle(title, maxLen = 34) {
   return `${trimmed.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
-function showNotificationForRecord(record) {
+async function showNotificationForRecord(record) {
   const categoryLabel = record.category === 'pleasure' ? 'Pleasure' : 'Accomplishment';
   const shortTask = truncateTaskTitle(record.taskTitle);
   const startClockMs =
@@ -117,16 +117,15 @@ function showNotificationForRecord(record) {
   const startTimeStr = formatStartClockTime(startClockMs);
   const iconUrl = getIconUrl();
 
+  let title;
+  let options;
+
   if (record.isRunning) {
-    const title = shortTask
-      ? `${categoryLabel} running · ${shortTask}`
-      : `${categoryLabel} running`;
-    const body = startTimeStr ? `Started at ${startTimeStr}` : 'Timer running';
-    return self.registration.showNotification(title, {
-      body,
+    title = shortTask ? `${categoryLabel} running · ${shortTask}` : `${categoryLabel} running`;
+    options = {
+      body: startTimeStr ? `Started at ${startTimeStr}` : 'Timer running',
       tag: TIMER_NOTIFICATION_TAG,
       renotify: false,
-      silent: true,
       requireInteraction: true,
       icon: iconUrl,
       badge: iconUrl,
@@ -135,30 +134,37 @@ function showNotificationForRecord(record) {
         { action: 'pause', title: 'Pause' },
         { action: 'finish', title: 'Finish' },
       ],
-    });
+    };
+  } else {
+    const pausedSeconds = Math.floor(Math.max(0, Number(record.accumulatedMs) || 0) / 1000);
+    const pausedClock = formatClockMmSs(pausedSeconds);
+    title = `${categoryLabel} paused`;
+    options = {
+      body: startTimeStr
+        ? `Paused at ${pausedClock} · Started ${startTimeStr}`
+        : `Paused at ${pausedClock}`,
+      tag: TIMER_NOTIFICATION_TAG,
+      renotify: false,
+      requireInteraction: true,
+      icon: iconUrl,
+      badge: iconUrl,
+      data: { url: getAppBaseUrl() },
+      actions: [
+        { action: 'resume', title: 'Resume' },
+        { action: 'finish', title: 'Finish' },
+      ],
+    };
   }
 
-  const pausedSeconds = Math.floor(Math.max(0, Number(record.accumulatedMs) || 0) / 1000);
-  const pausedClock = formatClockMmSs(pausedSeconds);
-  const title = `${categoryLabel} paused`;
-  const body = startTimeStr
-    ? `Paused at ${pausedClock} · Started ${startTimeStr}`
-    : `Paused at ${pausedClock}`;
-
-  return self.registration.showNotification(title, {
-    body,
-    tag: TIMER_NOTIFICATION_TAG,
-    renotify: false,
-    silent: true,
-    requireInteraction: true,
-    icon: iconUrl,
-    badge: iconUrl,
-    data: { url: getAppBaseUrl() },
-    actions: [
-      { action: 'resume', title: 'Resume' },
-      { action: 'finish', title: 'Finish' },
-    ],
-  });
+  try {
+    await self.registration.showNotification(title, options);
+  } catch (err) {
+    if (err instanceof TypeError && options.actions) {
+      const fallbackOptions = { ...options };
+      delete fallbackOptions.actions;
+      await self.registration.showNotification(title, fallbackOptions);
+    }
+  }
 }
 
 function broadcastActionToApp(message) {

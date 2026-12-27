@@ -31,7 +31,7 @@ import {
   isTimerNotificationsSupported,
   registerTimerServiceWorker,
   setTimerNotificationsEnabled,
-  showOrUpdateTimerNotification,
+  showTimerNotification,
   toNotificationRecord,
 } from './utils/timerNotifications';
 
@@ -113,6 +113,7 @@ export default function App() {
   const [timerNotificationsEnabled, setTimerNotificationsEnabledState] = useState(() =>
     getTimerNotificationsEnabled()
   );
+  const [notificationError, setNotificationError] = useState<string | null>(null);
   const [liveElapsedSeconds, setLiveElapsedSeconds] = useState(() =>
     activeTimer ? computeTimerElapsedSeconds(activeTimer) : 0
   );
@@ -120,6 +121,7 @@ export default function App() {
   const activeTimerRef = useRef<ActiveTimer | null>(activeTimer);
   activeTimerRef.current = activeTimer;
   const handledSwEventsRef = useRef<Set<string>>(new Set());
+  const skipNextNotificationEffectRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -324,12 +326,32 @@ export default function App() {
   // Automatically post, update, or clear the single-slot SW timer notification when opted in
   useEffect(() => {
     if (!notificationsSupported) return;
+    if (skipNextNotificationEffectRef.current) {
+      skipNextNotificationEffectRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
     if (activeTimer && timerNotificationsEnabled && notificationPermission === 'granted') {
       const record = toNotificationRecord(activeTimer, activeTimerLinkedItem?.title);
-      void showOrUpdateTimerNotification(record);
+      void showTimerNotification(record).then((result) => {
+        if (cancelled) return;
+        if (result.ok) {
+          setNotificationError(null);
+        } else {
+          setNotificationError(`Notification error: ${result.error}`);
+        }
+      });
     } else {
+      if (!activeTimer) {
+        setNotificationError(null);
+      }
       void clearTimerNotification();
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     notificationsSupported,
     timerNotificationsEnabled,
@@ -345,11 +367,16 @@ export default function App() {
   ]);
 
   const handleToggleTimerNotifications = useCallback(async () => {
-    if (!notificationsSupported) return;
+    if (!notificationsSupported) {
+      setNotificationError('Notification error: Unavailable in this browser');
+      return;
+    }
 
     if (timerNotificationsEnabled && notificationPermission === 'granted') {
+      skipNextNotificationEffectRef.current = true;
       setTimerNotificationsEnabled(false);
       setTimerNotificationsEnabledState(false);
+      setNotificationError(null);
       await clearTimerNotification();
       return;
     }
@@ -358,26 +385,40 @@ export default function App() {
     if (perm === 'default') {
       try {
         perm = await Notification.requestPermission();
-      } catch {
-        perm = getNotificationPermission();
+      } catch (err) {
+        const msg = err instanceof Error && err.message ? err.message : 'Permission request failed';
+        setNotificationError(`Notification error: ${msg}`);
+        return;
       }
     }
     setNotificationPermission(perm);
 
     if (perm === 'granted') {
+      skipNextNotificationEffectRef.current = true;
       setTimerNotificationsEnabled(true);
       setTimerNotificationsEnabledState(true);
-      await registerTimerServiceWorker();
+      setNotificationError(null);
+
       if (activeTimerRef.current) {
         const record = toNotificationRecord(
           activeTimerRef.current,
           activeTimerLinkedTitleRef.current
         );
-        await showOrUpdateTimerNotification(record);
+        const result = await showTimerNotification(record);
+        if (result.ok) {
+          setNotificationError(null);
+        } else {
+          setNotificationError(`Notification error: ${result.error}`);
+        }
       }
     } else {
       setTimerNotificationsEnabled(false);
       setTimerNotificationsEnabledState(false);
+      setNotificationError(
+        perm === 'denied'
+          ? 'Notification error: Blocked in browser settings'
+          : 'Notification error: Permission not granted'
+      );
     }
   }, [notificationsSupported, timerNotificationsEnabled, notificationPermission]);
 
@@ -596,7 +637,7 @@ export default function App() {
     (bannerDismissedAtCount === null || backupStatus.logsSinceExport > bannerDismissedAtCount);
 
   return (
-    <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col">
+    <div className="min-h-dvh bg-[#12161b] text-[#f2f4f7] flex flex-col overflow-x-hidden">
       {/* Top App Bar — sticky single-row header with brand + icon-only play actions & compact Quick Log */}
       <header className="sticky top-0 z-30 min-h-14 pt-[env(safe-area-inset-top,0px)] bg-[#12161b]/92 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-6xl mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
@@ -895,6 +936,7 @@ export default function App() {
         notificationsSupported={notificationsSupported}
         notificationPermission={notificationPermission}
         notificationsEnabled={timerNotificationsEnabled}
+        notificationError={notificationError}
         onToggleNotifications={handleToggleTimerNotifications}
         onTogglePause={togglePauseTimer}
         onUpdateTimer={updateActiveTimer}
