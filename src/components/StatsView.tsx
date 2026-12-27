@@ -10,6 +10,7 @@ import {
   getTodayKey,
   getWeekStartKey,
 } from '../utils/dates';
+import { TimeOfDayMomentumCard } from './TimeOfDayMomentumCard';
 import { WeeklyReportModal } from './WeeklyReportModal';
 
 interface StatsViewProps {
@@ -827,6 +828,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
           Compare daily mood and energy lines against sleep duration bars
         </p>
       </section>
+
+      {/* Time of Day & Start Momentum */}
+      <TimeOfDayMomentumCard logs={logs} moods={moods} />
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5 min-w-0">
