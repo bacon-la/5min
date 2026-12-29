@@ -1,14 +1,17 @@
-import React, { useEffect, useRef } from 'react';
-import { Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Clock, Plus, Trash2, X } from 'lucide-react';
 import { DaySummary } from '../hooks/useAppStore';
 import { Category, Difficulty, EnergyScore, FIVE_MINUTE_THRESHOLD, MoodScore } from '../types';
 import {
+  combineLocalDateAndTime,
   formatCompactDuration,
   formatFullDate,
   formatLocal12HourTime,
+  getCurrentLocalTimeHHMM,
   getLogStartDate,
 } from '../utils/dates';
 import { DailyCheckIn } from './DailyCheckIn';
+import { StartTimePicker } from './StartTimePicker';
 
 interface DayDetailContentProps {
   dateKey: string;
@@ -20,6 +23,7 @@ interface DayDetailContentProps {
   onSetNote: (dateKey: string, note: string) => void;
   onSetVraylarTaken: (dateKey: string, taken: boolean) => void;
   onDeleteLog: (logId: string) => void;
+  onUpdateLogStartTime?: (logId: string, startedAt: string | null) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
   onStepDay?: (delta: -1 | 1) => void;
   onClose?: () => void;
@@ -40,6 +44,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   onSetNote,
   onSetVraylarTaken,
   onDeleteLog,
+  onUpdateLogStartTime,
   onQuickLogForDate,
   onStepDay,
   onClose,
@@ -49,6 +54,14 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   const accEarned = summary?.hasAccomplishmentCheck ?? false;
   const pleEarned = summary?.hasPleasureCheck ?? false;
   const logs = summary?.logs ?? [];
+
+  const [editingTimeLogId, setEditingTimeLogId] = useState<string | null>(null);
+  const [editingTimeValue, setEditingTimeValue] = useState<string>('');
+
+  useEffect(() => {
+    setEditingTimeLogId(null);
+    setEditingTimeValue('');
+  }, [dateKey]);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -244,6 +257,17 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                     ? rawRating
                     : undefined;
 
+                const isEditingTime = editingTimeLogId === log.id;
+                const openTimeEditor = () => {
+                  if (!onUpdateLogStartTime) return;
+                  if (isEditingTime) {
+                    setEditingTimeLogId(null);
+                    return;
+                  }
+                  setEditingTimeLogId(log.id);
+                  setEditingTimeValue(startDate ? getCurrentLocalTimeHHMM(startDate) : '');
+                };
+
                 return (
                   <li key={log.id} className="py-3 flex items-start gap-2.5 w-full max-w-full min-w-0">
                     <span
@@ -258,8 +282,8 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      {/* Line 1: Activity/Task Name + Inline Colored Duration & Right-Side Action */}
-                      <div className="flex items-start justify-between gap-2 min-w-0">
+                      {/* Line 1: Activity/Task Name + Inline Colored Duration & Right-Side Actions */}
+                      <div className="flex items-start justify-between gap-1.5 min-w-0">
                         <div className="pt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 flex-1">
                           <p className="text-sm font-medium text-[#f2f4f7] leading-snug break-words [overflow-wrap:anywhere]">
                             {log.title}
@@ -272,14 +296,32 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                             {durationLabel}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLog(log.id)}
-                          aria-label={`Delete ${log.title}`}
-                          className="min-h-[40px] min-w-[40px] -my-2 flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center -my-2 shrink-0">
+                          {onUpdateLogStartTime && (
+                            <button
+                              type="button"
+                              onClick={openTimeEditor}
+                              aria-label={`Edit start time for ${log.title}`}
+                              aria-expanded={isEditingTime}
+                              title="Edit start time"
+                              className={`min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl transition shrink-0 ${
+                                isEditingTime
+                                  ? 'bg-[#3d88ba]/18 text-[#7cc0ef]'
+                                  : 'text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7]'
+                              }`}
+                            >
+                              <Clock className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLog(log.id)}
+                            aria-label={`Delete ${log.title}`}
+                            className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-[#8492a3] hover:bg-white/[0.06] hover:text-[#f2f4f7] transition shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Completed Sub-Items (only rendered when 1+ sub-items were completed in this session) */}
@@ -312,11 +354,21 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                       {/* Line 3 (Optional): Calm Timestamp + Colored Diff/Effort */}
                       {(startTimeLabel || rating !== undefined) && (
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
-                          {startTimeLabel && (
-                            <span className="font-mono font-normal tabular-nums text-slate-300 leading-snug whitespace-nowrap">
-                              {startTimeLabel}
-                            </span>
-                          )}
+                          {startTimeLabel &&
+                            (onUpdateLogStartTime ? (
+                              <button
+                                type="button"
+                                onClick={openTimeEditor}
+                                title="Edit start time"
+                                className="font-mono font-normal tabular-nums text-slate-300 hover:text-[#f2f4f7] leading-snug whitespace-nowrap transition"
+                              >
+                                {startTimeLabel}
+                              </button>
+                            ) : (
+                              <span className="font-mono font-normal tabular-nums text-slate-300 leading-snug whitespace-nowrap">
+                                {startTimeLabel}
+                              </span>
+                            ))}
                           {startTimeLabel && rating !== undefined && (
                             <span aria-hidden="true" className="text-slate-500">
                               ·
@@ -331,6 +383,41 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                               {isAcc ? 'Diff' : 'Effort'} {rating}/5
                             </span>
                           )}
+                        </div>
+                      )}
+
+                      {/* Compact Inline Start Time Editor */}
+                      {isEditingTime && onUpdateLogStartTime && (
+                        <div className="mt-2.5 rounded-xl bg-[#12161b] border border-white/[0.1] p-2.5 space-y-2.5 min-w-0">
+                          <StartTimePicker
+                            compact
+                            value={editingTimeValue}
+                            onChange={setEditingTimeValue}
+                            inputId={`day-detail-edit-time-${log.id}`}
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingTimeLogId(null)}
+                              className="min-h-[34px] px-3 rounded-lg bg-[#192028] border border-white/[0.1] text-xs font-medium text-[#c7d0db] hover:text-[#f2f4f7] transition"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextStartedAt = combineLocalDateAndTime(
+                                  log.date,
+                                  editingTimeValue
+                                );
+                                onUpdateLogStartTime(log.id, nextStartedAt);
+                                setEditingTimeLogId(null);
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg bg-[#3d88ba] text-xs font-semibold text-white hover:bg-[#4996ca] transition"
+                            >
+                              Save
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>

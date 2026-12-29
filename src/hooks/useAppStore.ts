@@ -305,7 +305,9 @@ function sanitizeImportedData(raw: unknown): AppData | null {
             ? item.note.trim().slice(0, 280)
             : undefined;
         const startedAt =
-          typeof item.startedAt === 'string' && !Number.isNaN(Date.parse(item.startedAt))
+          item.startedAt === null
+            ? null
+            : typeof item.startedAt === 'string' && !Number.isNaN(Date.parse(item.startedAt))
             ? item.startedAt
             : undefined;
         const rawCompletedSubItems = Array.isArray(item.completedSubItems)
@@ -1528,7 +1530,7 @@ export function useAppStore() {
       moveTaskToLater?: boolean;
       unshelveDate?: string | null;
       isCompletion?: boolean;
-      startedAt?: string;
+      startedAt?: string | null;
       completedSubItems?: string[];
     }) => {
       const cleanTitle =
@@ -1548,8 +1550,10 @@ export function useAppStore() {
         /^\d{4}-\d{2}-\d{2}$/.test(input.unshelveDate)
           ? input.unshelveDate
           : null;
-      const cleanStartedAt =
-        typeof input.startedAt === 'string' && !Number.isNaN(Date.parse(input.startedAt))
+      const cleanStartedAt: string | null | undefined =
+        input.startedAt === null
+          ? null
+          : typeof input.startedAt === 'string' && !Number.isNaN(Date.parse(input.startedAt))
           ? input.startedAt
           : undefined;
       const cleanCompletedSubItems = Array.isArray(input.completedSubItems)
@@ -1622,6 +1626,15 @@ export function useAppStore() {
     setData((prev) => ({
       ...prev,
       logs: prev.logs.filter((l) => l.id !== logId),
+    }));
+  }, []);
+
+  const updateLogStartTime = useCallback((logId: string, startedAt: string | null) => {
+    const cleanStartedAt: string | null =
+      typeof startedAt === 'string' && !Number.isNaN(Date.parse(startedAt)) ? startedAt : null;
+    setData((prev) => ({
+      ...prev,
+      logs: prev.logs.map((l) => (l.id === logId ? { ...l, startedAt: cleanStartedAt } : l)),
     }));
   }, []);
 
@@ -2104,6 +2117,7 @@ export function useAppStore() {
     deleteListItem,
     addLog,
     deleteLog,
+    updateLogStartTime,
     setDayMood,
     setDayEnergy,
     setDaySleepHours,

@@ -66,6 +66,7 @@ export default function App() {
     deleteListItem,
     addLog,
     deleteLog,
+    updateLogStartTime,
     setDayMood,
     setDayEnergy,
     setDaySleepHours,
@@ -173,6 +174,13 @@ export default function App() {
       const secs = computeTimerElapsedSeconds(timer);
       const minutes = Math.max(1, Math.round(secs / 60));
       pauseTimer();
+      const timerStartedAtIso =
+        timer.startedAt ??
+        (typeof timer.startClockMs === 'number'
+          ? new Date(timer.startClockMs).toISOString()
+          : typeof timer.startedAtMs === 'number'
+          ? new Date(timer.startedAtMs).toISOString()
+          : undefined);
       openManualLog({
         category: timer.category,
         title: timer.title,
@@ -180,7 +188,7 @@ export default function App() {
         difficulty: timer.difficulty,
         minutes,
         date: getTodayKey(),
-        startedAt: timer.startedAt,
+        startedAt: timerStartedAtIso,
         initialCompletedSubItemIds: timer.initialCompletedSubItemIds ?? [],
         fromTimer: true,
       });
@@ -444,6 +452,13 @@ export default function App() {
   const handleRequestStopAndSaveTimer = (minutes: number, difficulty: Difficulty) => {
     if (!activeTimer) return;
     pauseTimer();
+    const timerStartedAtIso =
+      activeTimer.startedAt ??
+      (typeof activeTimer.startClockMs === 'number'
+        ? new Date(activeTimer.startClockMs).toISOString()
+        : typeof activeTimer.startedAtMs === 'number'
+        ? new Date(activeTimer.startedAtMs).toISOString()
+        : undefined);
     openManualLog({
       category: activeTimer.category,
       title: activeTimer.title,
@@ -451,7 +466,7 @@ export default function App() {
       difficulty,
       minutes,
       date: getTodayKey(),
-      startedAt: activeTimer.startedAt,
+      startedAt: timerStartedAtIso,
       initialCompletedSubItemIds: activeTimer.initialCompletedSubItemIds ?? [],
       fromTimer: true,
     });
@@ -469,7 +484,7 @@ export default function App() {
     moveTaskToLater?: boolean;
     unshelveDate?: string | null;
     isCompletion?: boolean;
-    startedAt?: string;
+    startedAt?: string | null;
     completedSubItems?: string[];
     fromTimer?: boolean;
   }) => {
@@ -561,6 +576,7 @@ export default function App() {
     task: ListItem;
     minutes: number;
     date: string;
+    startedAt: string | null;
     note?: string;
     afterAction: TaskAfterAction;
     unshelveDate?: string | null;
@@ -583,6 +599,7 @@ export default function App() {
       moveTaskToLater: input.afterAction === 'later',
       unshelveDate: input.afterAction === 'later' ? (input.unshelveDate ?? null) : undefined,
       isCompletion: input.afterAction === 'done',
+      startedAt: input.startedAt,
     });
     setCompletingTask(null);
   };
@@ -807,6 +824,7 @@ export default function App() {
             onSetNote={setDayNote}
             onSetVraylarTaken={setDayVraylarTaken}
             onDeleteLog={deleteLog}
+            onUpdateLogStartTime={updateLogStartTime}
             onQuickLogForDate={(dateKey, defaultCategory) =>
               openManualLog({
                 category: defaultCategory ?? 'accomplishment',

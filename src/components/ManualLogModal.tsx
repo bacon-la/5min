@@ -1,8 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, Check, Play, X } from 'lucide-react';
 import { Category, DIFFICULTY_LABELS, Difficulty, ListItem } from '../types';
-import { formatReadableDate, getTodayKey } from '../utils/dates';
+import {
+  combineLocalDateAndTime,
+  formatReadableDate,
+  getCurrentLocalTimeHHMM,
+  getTodayKey,
+  isoToLocalTimeHHMM,
+} from '../utils/dates';
 import { ReturnDatePicker } from './ReturnDatePicker';
+import { StartTimePicker } from './StartTimePicker';
 
 export interface ManualLogPreset {
   category: Category;
@@ -11,7 +18,7 @@ export interface ManualLogPreset {
   sourceItemId?: string;
   minutes?: number;
   date?: string;
-  startedAt?: string;
+  startedAt?: string | null;
   fromTimer?: boolean;
   initialCompletedSubItemIds?: string[];
   lockCategory?: boolean;
@@ -35,7 +42,7 @@ interface ManualLogModalProps {
     markTaskComplete?: boolean;
     moveTaskToLater?: boolean;
     unshelveDate?: string | null;
-    startedAt?: string;
+    startedAt?: string | null;
     completedSubItems?: string[];
     fromTimer?: boolean;
   }) => void;
@@ -71,6 +78,8 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   const [taskAction, setTaskAction] = useState<'keep' | 'later' | 'done'>('keep');
   const [unshelveDate, setUnshelveDate] = useState('');
   const [date, setDate] = useState<string>(getTodayKey());
+  const [startTime, setStartTime] = useState<string>(() => getCurrentLocalTimeHHMM());
+  const [hasEditedTime, setHasEditedTime] = useState<boolean>(false);
 
   const activeTasks = useMemo(
     () => tasks.filter((t) => !t.completed && !t.shelved),
@@ -112,11 +121,25 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const cat = preset?.category ?? 'accomplishment';
+    const today = getTodayKey();
+    const initialDate = preset?.date ?? today;
     setCategory(cat);
-    setDate(preset?.date ?? getTodayKey());
+    setDate(initialDate);
     setMinutes(String(preset?.minutes ?? 15));
     setNote('');
     setUnshelveDate('');
+
+    if (preset?.fromTimer) {
+      const timerHHMM = isoToLocalTimeHHMM(preset.startedAt);
+      setStartTime(timerHHMM || getCurrentLocalTimeHHMM());
+      setHasEditedTime(true);
+    } else if (preset?.startedAt !== undefined) {
+      setStartTime(isoToLocalTimeHHMM(preset.startedAt));
+      setHasEditedTime(true);
+    } else {
+      setStartTime(initialDate === today ? getCurrentLocalTimeHHMM() : '');
+      setHasEditedTime(false);
+    }
 
     const listForCat = cat === 'accomplishment' ? activeTasks : sortedPleasureItems;
     const matched = preset?.sourceItemId
@@ -200,6 +223,18 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
     }
   };
 
+  const handleDateChange = (nextDate: string) => {
+    setDate(nextDate);
+    if (!hasEditedTime) {
+      setStartTime(nextDate === getTodayKey() ? getCurrentLocalTimeHHMM() : '');
+    }
+  };
+
+  const handleStartTimeChange = (nextTime: string) => {
+    setStartTime(nextTime);
+    setHasEditedTime(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
@@ -239,7 +274,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
             ? unshelveDate
             : null
           : undefined,
-      startedAt: preset?.fromTimer ? preset.startedAt : undefined,
+      startedAt: combineLocalDateAndTime(date, startTime),
       completedSubItems,
       fromTimer: preset?.fromTimer,
     });
@@ -509,7 +544,7 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
 
           {/* Date Picker */}
           {!preset?.fromTimer && (
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
                 <label htmlFor="manual-log-date" className="text-xs font-medium text-[#9aa6b5]">
                   Date
@@ -525,11 +560,18 @@ export const ManualLogModal: React.FC<ManualLogModalProps> = ({
                 id="manual-log-date"
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+                onChange={(e) => handleDateChange(e.target.value)}
+                className="w-full min-w-0 min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
               />
             </div>
           )}
+
+          {/* Start Time Picker (directly underneath Date; also shown on post-timer completion) */}
+          <StartTimePicker
+            value={startTime}
+            onChange={handleStartTimeChange}
+            inputId="manual-log-start-time"
+          />
 
           {/* Optional Session Note */}
           <div>

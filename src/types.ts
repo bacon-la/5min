@@ -44,8 +44,8 @@ export interface ActivityLog {
   sourceItemId?: string;
   /** True when this log recorded the completion of a finite Accomplishment task */
   isCompletion?: boolean;
-  /** Optional ISO timestamp when the timed session started */
-  startedAt?: string;
+  /** Optional ISO timestamp when the session started (null = explicitly untimed) */
+  startedAt?: string | null;
   /** Plain-text labels of sub-items newly completed during this timed session */
   completedSubItems?: string[];
   createdAt: string;

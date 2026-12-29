@@ -191,19 +191,77 @@ export function formatLocal12HourTime(date: Date): string {
 }
 
 /**
+ * Returns local HH:MM (24-hour) string for the given Date (defaults to now).
+ */
+export function getCurrentLocalTimeHHMM(date = new Date()): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Extracts local HH:MM from an ISO timestamp string, or '' if missing/invalid.
+ */
+export function isoToLocalTimeHHMM(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return getCurrentLocalTimeHHMM(d);
+}
+
+/**
+ * Formats a local HH:MM string (e.g., "09:15" or "14:30") into "9:15 AM" / "2:30 PM".
+ */
+export function formatHHMMTo12Hour(timeHHMM: string): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(timeHHMM.trim());
+  if (!match) return '';
+  const h24 = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isFinite(h24) || !Number.isFinite(m) || h24 < 0 || h24 > 23 || m < 0 || m > 59) {
+    return '';
+  }
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+/**
+ * Combines a local YYYY-MM-DD date key and local HH:MM time into an ISO timestamp string
+ * using local date math (never UTC string parsing). Returns null when timeHHMM is blank/invalid.
+ */
+export function combineLocalDateAndTime(dateKey: string, timeHHMM: string): string | null {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  const timeMatch = /^(\d{2}):(\d{2})$/.exec(timeHHMM.trim());
+  if (!dateMatch || !timeMatch) return null;
+  const y = Number(dateMatch[1]);
+  const m = Number(dateMatch[2]);
+  const d = Number(dateMatch[3]);
+  const hh = Number(timeMatch[1]);
+  const mm = Number(timeMatch[2]);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  const combined = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (Number.isNaN(combined.getTime())) return null;
+  return combined.toISOString();
+}
+
+/**
  * Derives a session's local start Date when an actual time of day is available:
- * 1. Explicit `startedAt` timestamp (timer sessions).
- * 2. Fallback to `createdAt - duration` when `createdAt` falls on the same local `date`
+ * 1. Explicit `startedAt === null` -> explicitly untimed (returns null immediately).
+ * 2. Explicit `startedAt` ISO string (timer sessions or user-chosen start time).
+ * 3. Legacy fallback to `createdAt - duration` when `createdAt` falls on the same local `date`
  *    and is not a midnight placeholder (00:00:00.000).
  * Returns null for backdated or untimed manual entries.
  */
 export function getLogStartDate(log: {
   date: string;
   minutes: number;
-  startedAt?: string;
+  startedAt?: string | null;
   createdAt?: string;
 }): Date | null {
-  if (log.startedAt) {
+  if (log.startedAt === null) {
+    return null;
+  }
+  if (typeof log.startedAt === 'string' && log.startedAt.trim()) {
     const start = new Date(log.startedAt);
     if (!Number.isNaN(start.getTime())) {
       return start;

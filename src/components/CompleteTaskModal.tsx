@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Calendar, Check, X } from 'lucide-react';
 import { ListItem } from '../types';
-import { formatReadableDate, getTodayKey } from '../utils/dates';
+import {
+  combineLocalDateAndTime,
+  formatReadableDate,
+  getCurrentLocalTimeHHMM,
+  getTodayKey,
+} from '../utils/dates';
 import { ReturnDatePicker } from './ReturnDatePicker';
+import { StartTimePicker } from './StartTimePicker';
 
 export type TaskAfterAction = 'done' | 'later' | 'keep';
 
@@ -15,6 +21,7 @@ interface CompleteTaskModalProps {
     task: ListItem;
     minutes: number;
     date: string;
+    startedAt: string | null;
     note?: string;
     afterAction: TaskAfterAction;
     unshelveDate?: string | null;
@@ -35,6 +42,8 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   const [afterAction, setAfterAction] = useState<TaskAfterAction>('done');
   const [minutesText, setMinutesText] = useState('5');
   const [date, setDate] = useState(getTodayKey());
+  const [startTime, setStartTime] = useState<string>(() => getCurrentLocalTimeHHMM());
+  const [hasEditedTime, setHasEditedTime] = useState<boolean>(false);
   const [note, setNote] = useState('');
   const [unshelveDate, setUnshelveDate] = useState('');
 
@@ -43,6 +52,8 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
     setAfterAction('done');
     setMinutesText('5');
     setDate(getTodayKey());
+    setStartTime(getCurrentLocalTimeHHMM());
+    setHasEditedTime(false);
     setNote('');
     setUnshelveDate('');
   }, [open, task]);
@@ -74,6 +85,18 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   const canSubmit = isValidMinutes && isValidDate;
   const hasValidUnshelveDate = /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate);
 
+  const handleDateChange = (nextDate: string) => {
+    setDate(nextDate);
+    if (!hasEditedTime) {
+      setStartTime(nextDate === getTodayKey() ? getCurrentLocalTimeHHMM() : '');
+    }
+  };
+
+  const handleStartTimeChange = (nextTime: string) => {
+    setStartTime(nextTime);
+    setHasEditedTime(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
@@ -81,6 +104,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
       task,
       minutes: parsedMinutes,
       date,
+      startedAt: combineLocalDateAndTime(date, startTime),
       note: note.trim() || undefined,
       afterAction,
       unshelveDate: afterAction === 'later' ? (hasValidUnshelveDate ? unshelveDate : null) : null,
@@ -206,7 +230,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
           </div>
 
           {/* Session Date (local YYYY-MM-DD) */}
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
               <label
                 htmlFor="complete-task-date"
@@ -226,10 +250,17 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
               id="complete-task-date"
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
+              onChange={(e) => handleDateChange(e.target.value)}
+              className="w-full min-w-0 min-h-[46px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 text-sm text-[#f2f4f7] tabular-nums [color-scheme:dark]"
             />
           </div>
+
+          {/* Start Time Picker */}
+          <StartTimePicker
+            value={startTime}
+            onChange={handleStartTimeChange}
+            inputId="complete-task-start-time"
+          />
 
           {/* Optional Session Note */}
           <div>

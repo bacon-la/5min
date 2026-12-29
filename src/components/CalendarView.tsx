@@ -17,6 +17,7 @@ interface CalendarViewProps {
   onSetNote: (dateKey: string, note: string) => void;
   onSetVraylarTaken: (dateKey: string, taken: boolean) => void;
   onDeleteLog: (logId: string) => void;
+  onUpdateLogStartTime: (logId: string, startedAt: string | null) => void;
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
 }
 
@@ -48,6 +49,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSetNote,
   onSetVraylarTaken,
   onDeleteLog,
+  onUpdateLogStartTime,
   onQuickLogForDate,
 }) => {
   const todayKey = getTodayKey();
@@ -464,6 +466,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             onSetNote={onSetNote}
             onSetVraylarTaken={onSetVraylarTaken}
             onDeleteLog={onDeleteLog}
+            onUpdateLogStartTime={onUpdateLogStartTime}
             onQuickLogForDate={onQuickLogForDate}
             onStepDay={handleStepSelectedDay}
           />
@@ -482,6 +485,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           onSetNote={onSetNote}
           onSetVraylarTaken={onSetVraylarTaken}
           onDeleteLog={onDeleteLog}
+          onUpdateLogStartTime={onUpdateLogStartTime}
           onQuickLogForDate={(dateKey, cat) => {
             setMobileDrawerOpen(false);
             onQuickLogForDate(dateKey, cat);
