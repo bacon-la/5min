@@ -280,25 +280,17 @@ function formatShortError(err: unknown, fallback: string): string {
   return fallback;
 }
 
-/**
- * Registers sw.js relative to document.baseURI (subpath-safe for /5min/ on GitHub Pages)
- * and waits for an active ServiceWorkerRegistration with a 5-second timeout.
- */
-export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-    throw new Error('Service Worker unavailable');
+function waitForSwActivation(
+  registration: ServiceWorkerRegistration | undefined,
+  timeoutMs: number
+): Promise<ServiceWorkerRegistration | null> {
+  if (registration?.active) {
+    return Promise.resolve(registration);
   }
 
-  const swUrl = new URL('sw.js', document.baseURI).href;
-  const registration = await navigator.serviceWorker.register(swUrl);
+  const pendingWorker = registration?.installing || registration?.waiting || null;
 
-  if (registration.active) {
-    return registration;
-  }
-
-  const pendingWorker = registration.installing || registration.waiting;
-
-  const activated = await new Promise<ServiceWorkerRegistration | null>((resolve) => {
+  return new Promise<ServiceWorkerRegistration | null>((resolve) => {
     let settled = false;
     const finish = (reg: ServiceWorkerRegistration | null) => {
       if (settled) return;
@@ -311,7 +303,7 @@ export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistrati
     };
 
     const onStateChange = () => {
-      if (registration.active) {
+      if (registration?.active) {
         finish(registration);
       } else if (pendingWorker && pendingWorker.state === 'redundant') {
         finish(null);
@@ -319,8 +311,8 @@ export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistrati
     };
 
     const timerId = window.setTimeout(() => {
-      finish(registration.active ? registration : null);
-    }, SW_ACTIVATION_TIMEOUT_MS);
+      finish(registration?.active ? registration : null);
+    }, timeoutMs);
 
     if (pendingWorker) {
       pendingWorker.addEventListener('statechange', onStateChange);
@@ -336,7 +328,52 @@ export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistrati
         // Ignore ready rejection; statechange or timeout will settle
       });
   });
+}
 
+/**
+ * Returns the active vite-plugin-pwa Service Worker registration in production.
+ * In dev/preview (import.meta.env.DEV), returns null without registering a SW
+ * to guarantee zero dev-mode reload loops.
+ */
+export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (import.meta.env.DEV) {
+    return null;
+  }
+
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return null;
+  }
+
+  let registration =
+    (await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)) ??
+    (await navigator.serviceWorker.getRegistration());
+
+  if (registration?.active) {
+    return registration;
+  }
+
+  // If vite-plugin-pwa hasn't finished registering yet on initial load, give ready a brief chance
+  if (!registration) {
+    const readyEarly = await waitForSwActivation(undefined, 1500);
+    if (readyEarly?.active) {
+      return readyEarly;
+    }
+    registration =
+      (await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)) ??
+      (await navigator.serviceWorker.getRegistration());
+  }
+
+  // Fallback only if no registration exists at all (registers the same dist/sw.js)
+  if (!registration) {
+    const swUrl = new URL('sw.js', document.baseURI).href;
+    registration = await navigator.serviceWorker.register(swUrl);
+  }
+
+  if (registration.active) {
+    return registration;
+  }
+
+  const activated = await waitForSwActivation(registration, SW_ACTIVATION_TIMEOUT_MS);
   if (activated?.active) {
     return activated;
   }
@@ -344,10 +381,11 @@ export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistrati
     return registration;
   }
 
-  throw new Error('Service Worker did not activate');
+  return null;
 }
 
 export async function registerTimerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (import.meta.env.DEV) return null;
   if (!isTimerNotificationsSupported()) return null;
   try {
     return await getActiveSwRegistration();
@@ -393,6 +431,10 @@ export async function showTimerNotification(
     return { ok: false, error: 'Notifications unsupported in this browser' };
   }
 
+  if (import.meta.env.DEV) {
+    return { ok: false, error: 'Notifications disabled in dev preview' };
+  }
+
   const permission = getNotificationPermission();
   if (permission === 'denied') {
     return { ok: false, error: 'Blocked in browser settings' };
@@ -401,13 +443,20 @@ export async function showTimerNotification(
     return { ok: false, error: 'Permission not granted' };
   }
 
-  let reg: ServiceWorkerRegistration;
+  let reg: ServiceWorkerRegistration | null;
   try {
     reg = await getActiveSwRegistration();
   } catch (err) {
     return {
       ok: false,
       error: formatShortError(err, 'Service Worker registration failed'),
+    };
+  }
+
+  if (!reg) {
+    return {
+      ok: false,
+      error: 'Service Worker did not activate',
     };
   }
 
@@ -476,9 +525,11 @@ export async function showTimerNotification(
 }
 
 export async function clearTimerNotification(): Promise<void> {
+  if (import.meta.env.DEV) return;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const reg =
+      (await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)) ??
       (await navigator.serviceWorker.getRegistration(document.baseURI)) ??
       (await navigator.serviceWorker.getRegistration());
     if (!reg) return;

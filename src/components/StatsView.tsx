@@ -277,17 +277,31 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return { coords, segments };
   };
 
-  // Weekly Minutes chart coordinates (1:1 CSS pixels matching Daily Mood, Energy & Sleep)
+  // Weekly Minutes chart coordinates (1:1 CSS pixels matching Average Difficulty)
   const weeklyChartW = weeklyChartWidth;
   const weeklyChartH = Math.max(132, Math.min(240, Math.round(weeklyChartW * 0.42)));
   const weeklyAxisLeft = yMaxMin >= 1000 ? 34 : yMaxMin >= 100 ? 28 : 22;
   const weeklyAxisRight = 6;
   const weeklyPadTop = 13;
-  const weeklyPadBottom = 24;
+  const weeklyPadBottom = 25;
   const weeklyPlotH = weeklyChartH - weeklyPadTop - weeklyPadBottom;
   const weeklyBottomY = weeklyChartH - weeklyPadBottom;
   const weeklyInnerSpan = Math.max(120, weeklyChartW - weeklyAxisLeft - weeklyAxisRight);
   const weeklySlotW = weeklyInnerSpan / Math.max(1, weeks.length);
+
+  const yForWeeklyMin = (mins: number) =>
+    weeklyBottomY - (Math.max(0, Math.min(yMaxMin, mins)) / Math.max(1, yMaxMin)) * weeklyPlotH;
+
+  const accMinCoords = weeks.map((w, idx) => ({
+    x: weeklyAxisLeft + (idx + 0.5) * weeklySlotW,
+    y: yForWeeklyMin(w.accMinutes),
+  }));
+  const pleMinCoords = weeks.map((w, idx) => ({
+    x: weeklyAxisLeft + (idx + 0.5) * weeklySlotW,
+    y: yForWeeklyMin(w.pleMinutes),
+  }));
+  const accMinPolyline = accMinCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const pleMinPolyline = pleMinCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   // Average Difficulty chart coordinates (1:1 CSS pixels matching Daily Mood, Energy & Sleep)
   const diffChartW = diffChartWidth;
@@ -841,13 +855,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
         >
           <h2 className="text-base font-bold text-[#f2f4f7]">Weekly Minutes</h2>
 
-          {/* Grouped Bar Chart SVG */}
+          {/* Two-Line Chart SVG */}
           <div ref={weeklyChartWrapRef} className="mt-2.5 -mx-1 sm:mx-0 min-w-0">
             <svg
               viewBox={`0 0 ${weeklyChartW} ${weeklyChartH}`}
               className="w-full h-auto block overflow-visible"
               role="img"
-              aria-label="Grouped bar chart of weekly minutes"
+              aria-label="Line chart of weekly minutes"
             >
               {/* Horizontal gridlines */}
               {[0, 0.5, 1].map((frac) => {
@@ -878,21 +892,40 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 );
               })}
 
-              {/* Week bars */}
+              {/* Accomplishment line */}
+              {accMinCoords.length > 1 && (
+                <polyline
+                  fill="none"
+                  stroke="#d68563"
+                  strokeWidth={2.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={accMinPolyline}
+                />
+              )}
+
+              {/* Pleasure line */}
+              {pleMinCoords.length > 1 && (
+                <polyline
+                  fill="none"
+                  stroke="#85ab8e"
+                  strokeWidth={2.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={pleMinPolyline}
+                />
+              )}
+
+              {/* Interactive vertical week columns + points */}
               {weeks.map((w, idx) => {
-                const centerX = weeklyAxisLeft + (idx + 0.5) * weeklySlotW;
-                const barGap = Math.max(3, Math.round(weeklySlotW * 0.08));
-                const barW = Math.min(26, Math.max(12, Math.floor((weeklySlotW * 0.72 - barGap) / 2)));
-                const accH =
-                  w.accMinutes > 0
-                    ? Math.max(4, (w.accMinutes / yMaxMin) * weeklyPlotH)
-                    : 0;
-                const pleH =
-                  w.pleMinutes > 0
-                    ? Math.max(4, (w.pleMinutes / yMaxMin) * weeklyPlotH)
-                    : 0;
+                const x = weeklyAxisLeft + (idx + 0.5) * weeklySlotW;
+                const accPt = accMinCoords[idx];
+                const plePt = pleMinCoords[idx];
                 const isSelected = idx === selectedWeekIndex;
-                const bandW = Math.min(weeklySlotW - 4, barW * 2 + barGap + 10);
+                const pleHalf = isSelected ? 5.8 : 5.2;
+                const pleHaloHalf = 7.6;
+                const accRadius = isSelected ? 4.8 : 4.2;
+                const accHaloRadius = 6.4;
 
                 return (
                   <g
@@ -901,54 +934,61 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     className="cursor-pointer"
                   >
                     <rect
-                      x={centerX - weeklySlotW / 2}
-                      y={weeklyPadTop - 6}
+                      x={x - weeklySlotW / 2}
+                      y={weeklyPadTop - 8}
                       width={weeklySlotW}
-                      height={weeklyPlotH + 28}
+                      height={weeklyPlotH + 31}
                       fill="transparent"
                     />
                     {isSelected && (
-                      <rect
-                        x={centerX - bandW / 2}
-                        y={weeklyPadTop - 4}
-                        width={bandW}
-                        height={weeklyPlotH + 8}
-                        rx="8"
-                        fill="rgba(61, 136, 186, 0.12)"
+                      <line
+                        x1={x}
+                        y1={weeklyPadTop - 2}
+                        x2={x}
+                        y2={weeklyBottomY}
+                        stroke="rgba(255, 255, 255, 0.22)"
+                        strokeWidth="1.5"
                       />
                     )}
-                    {/* Accomplishment bar */}
-                    {accH > 0 && (
-                      <path
-                        d={buildRoundedTopBarPath(
-                          centerX - barW - barGap / 2,
-                          weeklyBottomY - accH,
-                          barW,
-                          weeklyBottomY,
-                          3.5
-                        )}
-                        fill="#d68563"
-                        opacity={isSelected ? 1 : 0.85}
+                    {isSelected && (
+                      <polygon
+                        points={`${plePt.x},${plePt.y - pleHaloHalf} ${plePt.x + pleHaloHalf},${plePt.y} ${plePt.x},${plePt.y + pleHaloHalf} ${plePt.x - pleHaloHalf},${plePt.y}`}
+                        fill="none"
+                        stroke="#85ab8e"
+                        strokeWidth={1.5}
+                        strokeOpacity="0.75"
                       />
                     )}
-                    {/* Pleasure bar */}
-                    {pleH > 0 && (
-                      <path
-                        d={buildRoundedTopBarPath(
-                          centerX + barGap / 2,
-                          weeklyBottomY - pleH,
-                          barW,
-                          weeklyBottomY,
-                          3.5
-                        )}
-                        fill="#85ab8e"
-                        opacity={isSelected ? 1 : 0.85}
+                    <polygon
+                      points={`${plePt.x},${plePt.y - pleHalf} ${plePt.x + pleHalf},${plePt.y} ${plePt.x},${plePt.y + pleHalf} ${plePt.x - pleHalf},${plePt.y}`}
+                      fill="#85ab8e"
+                      stroke="#192028"
+                      strokeWidth={1.6}
+                      strokeLinejoin="round"
+                    />
+                    {isSelected && (
+                      <circle
+                        cx={accPt.x}
+                        cy={accPt.y}
+                        r={accHaloRadius}
+                        fill="none"
+                        stroke="#d68563"
+                        strokeWidth={1.6}
+                        strokeOpacity="0.85"
                       />
                     )}
+                    <circle
+                      cx={accPt.x}
+                      cy={accPt.y}
+                      r={accRadius}
+                      fill="#d68563"
+                      stroke="#192028"
+                      strokeWidth={1.75}
+                    />
                     {/* X-axis label */}
                     <text
-                      x={centerX}
-                      y={weeklyBottomY + 18}
+                      x={x}
+                      y={weeklyBottomY + 19}
                       textAnchor="middle"
                       fill={isSelected ? '#f2f4f7' : '#9aa6b5'}
                       fontSize="10.5"
@@ -967,11 +1007,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
           {/* Legend */}
           <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#9aa6b5] min-w-0">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#d68563]" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#d68563]" aria-hidden="true" />
               <span>Accomplishment</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#85ab8e]" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rotate-45 bg-[#85ab8e]" aria-hidden="true" />
               <span>Pleasure</span>
             </span>
           </div>
