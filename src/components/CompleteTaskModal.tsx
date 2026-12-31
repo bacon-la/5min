@@ -3,8 +3,8 @@ import { Archive, Calendar, Check, X } from 'lucide-react';
 import { ListItem } from '../types';
 import {
   combineLocalDateAndTime,
+  computeAutoStartTime,
   formatReadableDate,
-  getCurrentLocalTimeHHMM,
   getTodayKey,
 } from '../utils/dates';
 import { ReturnDatePicker } from './ReturnDatePicker';
@@ -42,17 +42,21 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   const [afterAction, setAfterAction] = useState<TaskAfterAction>('done');
   const [minutesText, setMinutesText] = useState('5');
   const [date, setDate] = useState(getTodayKey());
-  const [startTime, setStartTime] = useState<string>(() => getCurrentLocalTimeHHMM());
+  const [openedAtMs, setOpenedAtMs] = useState<number>(() => Date.now());
+  const [startTime, setStartTime] = useState<string>(() => computeAutoStartTime(Date.now(), 5));
   const [hasEditedTime, setHasEditedTime] = useState<boolean>(false);
   const [note, setNote] = useState('');
   const [unshelveDate, setUnshelveDate] = useState('');
 
   useEffect(() => {
     if (!open || !task) return;
+    const nowMs = Date.now();
+    const today = getTodayKey();
+    setOpenedAtMs(nowMs);
     setAfterAction('done');
     setMinutesText('5');
-    setDate(getTodayKey());
-    setStartTime(getCurrentLocalTimeHHMM());
+    setDate(today);
+    setStartTime(computeAutoStartTime(nowMs, 5));
     setHasEditedTime(false);
     setNote('');
     setUnshelveDate('');
@@ -85,16 +89,36 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
   const canSubmit = isValidMinutes && isValidDate;
   const hasValidUnshelveDate = /^\d{4}-\d{2}-\d{2}$/.test(unshelveDate);
 
+  const handleMinutesChange = (nextMinutesText: string) => {
+    setMinutesText(nextMinutesText);
+    if (!hasEditedTime && date === getTodayKey()) {
+      const trimmed = nextMinutesText.trim();
+      const raw = trimmed === '' ? Number.NaN : Number(trimmed);
+      const validMins =
+        Number.isFinite(raw) && Number.isInteger(raw) && raw >= 1 && raw <= 1440 ? raw : 0;
+      setStartTime(computeAutoStartTime(openedAtMs, validMins));
+    }
+  };
+
   const handleDateChange = (nextDate: string) => {
     setDate(nextDate);
     if (!hasEditedTime) {
-      setStartTime(nextDate === getTodayKey() ? getCurrentLocalTimeHHMM() : '');
+      setStartTime(
+        nextDate === getTodayKey() ? computeAutoStartTime(openedAtMs, parsedMinutes) : ''
+      );
     }
   };
 
   const handleStartTimeChange = (nextTime: string) => {
     setStartTime(nextTime);
     setHasEditedTime(true);
+  };
+
+  const handleResetAutoStartTime = () => {
+    const nowMs = Date.now();
+    setOpenedAtMs(nowMs);
+    setHasEditedTime(false);
+    setStartTime(computeAutoStartTime(nowMs, parsedMinutes));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -185,7 +209,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setMinutesText(String(preset))}
+                    onClick={() => handleMinutesChange(String(preset))}
                     className={`min-h-[44px] rounded-xl border font-mono text-sm font-semibold tabular-nums transition active:scale-[0.98] ${
                       selected
                         ? 'bg-[#d68563] border-[#d68563] text-[#12161b]'
@@ -208,7 +232,7 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
                 max={1440}
                 step={1}
                 value={minutesText}
-                onChange={(e) => setMinutesText(e.target.value)}
+                onChange={(e) => handleMinutesChange(e.target.value)}
                 placeholder="Other minutes..."
                 className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#12161b] border border-white/[0.12] px-3.5 font-mono text-sm font-semibold text-[#f2f4f7] tabular-nums placeholder:text-[#6e7b8b]"
               />
@@ -260,6 +284,13 @@ export const CompleteTaskModal: React.FC<CompleteTaskModalProps> = ({
             value={startTime}
             onChange={handleStartTimeChange}
             inputId="complete-task-start-time"
+            autoConfig={{
+              isToday: date === todayKey,
+              durationMinutes: parsedMinutes,
+              isAutoLinked: !hasEditedTime && date === todayKey && parsedMinutes > 0,
+              hasEditedTime,
+              onResetAuto: handleResetAutoStartTime,
+            }}
           />
 
           {/* Optional Session Note */}

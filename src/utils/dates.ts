@@ -210,6 +210,43 @@ export function isoToLocalTimeHHMM(iso: string | null | undefined): string {
 }
 
 /**
+ * Computes local HH:MM start time for an activity finishing at `referenceMs`
+ * with duration `durationMinutes` (i.e. referenceMs - durationMinutes * 60_000).
+ * - Returns '' (No time) when durationMinutes is missing or <= 0.
+ * - Clamps to '00:00' if subtracting duration crosses midnight into the previous local day
+ *   so tapping a duration pill never silently shifts the log to yesterday.
+ */
+export function computeAutoStartTime(
+  referenceMs: number,
+  durationMinutes: number | null | undefined
+): string {
+  if (
+    !Number.isFinite(referenceMs) ||
+    typeof durationMinutes !== 'number' ||
+    !Number.isFinite(durationMinutes) ||
+    durationMinutes <= 0
+  ) {
+    return '';
+  }
+  const refDate = new Date(referenceMs);
+  if (Number.isNaN(refDate.getTime())) return '';
+  const startOfLocalDayMs = new Date(
+    refDate.getFullYear(),
+    refDate.getMonth(),
+    refDate.getDate(),
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const startMs = referenceMs - durationMinutes * 60_000;
+  if (startMs < startOfLocalDayMs) {
+    return '00:00';
+  }
+  return getCurrentLocalTimeHHMM(new Date(startMs));
+}
+
+/**
  * Formats a local HH:MM string (e.g., "09:15" or "14:30") into "9:15 AM" / "2:30 PM".
  */
 export function formatHHMMTo12Hour(timeHHMM: string): string {
