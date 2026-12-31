@@ -11,6 +11,9 @@
   const TIMER_CHANNEL_NAME = 'fivemin-timer-channel';
 
   function getAppBaseUrl() {
+    if (self.registration && typeof self.registration.scope === 'string' && self.registration.scope) {
+      return self.registration.scope;
+    }
     return new URL('./', self.location.href).href;
   }
 
@@ -107,7 +110,10 @@
         ? record.startedAtMs
         : record.updatedAt || Date.now();
     const startTimeStr = formatStartClockTime(startClockMs);
-    const iconUrl = getIconUrl();
+    const iconUrl =
+      typeof record.icon === 'string' && record.icon.trim() ? record.icon : getIconUrl();
+    const badgeUrl =
+      typeof record.badge === 'string' && record.badge.trim() ? record.badge : undefined;
 
     let title;
     let options;
@@ -120,7 +126,7 @@
         renotify: false,
         requireInteraction: true,
         icon: iconUrl,
-        badge: iconUrl,
+        ...(badgeUrl ? { badge: badgeUrl } : {}),
         data: { url: getAppBaseUrl() },
         actions: [
           { action: 'pause', title: 'Pause' },
@@ -139,7 +145,7 @@
         renotify: false,
         requireInteraction: true,
         icon: iconUrl,
-        badge: iconUrl,
+        ...(badgeUrl ? { badge: badgeUrl } : {}),
         data: { url: getAppBaseUrl() },
         actions: [
           { action: 'resume', title: 'Resume' },

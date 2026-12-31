@@ -16,6 +16,7 @@ interface DailyCheckInProps {
   onChangeDailyNote: (note: string) => void;
   onChangeVraylarTaken: (taken: boolean) => void;
   moodLabel?: string;
+  compact?: boolean;
 }
 
 const SCORES: (1 | 2 | 3 | 4 | 5)[] = [1, 2, 3, 4, 5];
@@ -37,6 +38,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
   onChangeDailyNote,
   onChangeVraylarTaken,
   moodLabel,
+  compact = false,
 }) => {
   const noteValue = dailyNote ?? '';
   const isVraylarTaken = vraylarTaken === true;
@@ -102,10 +104,10 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
   };
 
   return (
-    <div className="space-y-4 w-full max-w-full min-w-0">
+    <div className={`${compact ? 'space-y-3' : 'space-y-4'} w-full max-w-full min-w-0`}>
       {/* Mood (1–5) */}
       <div className="w-full max-w-full min-w-0" data-no-swipe="true">
-        <div className="flex items-baseline justify-between gap-2 mb-2 min-w-0">
+        <div className={`flex items-baseline justify-between gap-2 ${compact ? 'mb-1.5' : 'mb-2'} min-w-0`}>
           <span className="text-sm font-medium text-[#f2f4f7] truncate">{moodLabel ?? 'Mood (1–5)'}</span>
           <span className="text-xs text-[#9aa6b5] tabular-nums shrink-0">
             {mood ? `${mood}/5 · ${MOOD_LABELS[mood]}` : 'Not rated'}
@@ -145,7 +147,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
 
       {/* Energy (1–5) directly beneath Mood */}
       <div className="w-full max-w-full min-w-0" data-no-swipe="true">
-        <div className="flex items-baseline justify-between gap-2 mb-2 min-w-0">
+        <div className={`flex items-baseline justify-between gap-2 ${compact ? 'mb-1.5' : 'mb-2'} min-w-0`}>
           <span className="text-sm font-medium text-[#f2f4f7] truncate">Energy (1–5)</span>
           <span className="text-xs text-[#9aa6b5] tabular-nums shrink-0">
             {energy ? `${energy}/5 · ${ENERGY_LABELS[energy]}` : 'Not rated'}
@@ -185,7 +187,7 @@ export const DailyCheckIn: React.FC<DailyCheckInProps> = ({
 
       {/* Sleep directly beneath Energy */}
       <div className="w-full max-w-full min-w-0">
-        <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+        <div className={`flex items-center justify-between gap-2 ${compact ? 'mb-1.5' : 'mb-2'} min-w-0`}>
           <span
             id={`daily-sleep-label-${dateKey}`}
             className="text-sm font-medium text-[#f2f4f7] truncate"

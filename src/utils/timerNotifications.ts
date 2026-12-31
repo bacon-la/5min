@@ -28,6 +28,8 @@ export interface TimerNotificationRecord {
   startClockMs: number;
   updatedAt: number;
   pendingAction?: 'finish';
+  icon?: string;
+  badge?: string;
 }
 
 export type TimerNotificationResult =
@@ -145,6 +147,9 @@ export function toNotificationRecord(
       ? timer.updatedAt
       : Date.now();
 
+  const icon = getAppIconUrl();
+  const badge = getNotificationBadgeDataUrl();
+
   return {
     startedAtMs,
     accumulatedMs,
@@ -153,6 +158,8 @@ export function toNotificationRecord(
     taskTitle,
     startClockMs,
     updatedAt,
+    icon,
+    ...(badge ? { badge } : {}),
   };
 }
 
@@ -207,6 +214,8 @@ export async function readActiveTimerFromIdb(): Promise<TimerNotificationRecord 
                 : Date.now(),
             updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
             pendingAction: raw.pendingAction === 'finish' ? 'finish' : undefined,
+            icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon : undefined,
+            badge: typeof raw.badge === 'string' && raw.badge.trim() ? raw.badge : undefined,
           });
         } else {
           resolve(null);
@@ -410,8 +419,61 @@ function formatStartClockTime(ms: number): string {
   }
 }
 
-function getAppIconUrl(): string {
-  return new URL('pwa-192x192.png', document.baseURI).href;
+let cachedBadgeDataUrl: string | null = null;
+
+/**
+ * Resolves the full-color 192x192 PNG app icon URL relative to document.baseURI
+ * (safe for both root "/" and GitHub Pages "/5min/").
+ */
+export function getAppIconUrl(): string {
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL('pwa-192x192.png', document.baseURI).href;
+  }
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base.endsWith('/') ? base : `${base}/`}pwa-192x192.png`;
+}
+
+/**
+ * Renders a 96x96 transparent monochrome PNG silhouette of the FiveMin mark
+ * (two bold interlocking white circles on an alpha=0 transparent canvas) for
+ * Android's status-bar notification badge so it never renders as a white square.
+ */
+export function getNotificationBadgeDataUrl(): string | undefined {
+  if (cachedBadgeDataUrl) return cachedBadgeDataUrl;
+  if (typeof document === 'undefined') return undefined;
+  try {
+    const size = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Two interlocking FiveMin loops (left: Accomplishment, right: Pleasure)
+    // Outer edges sit at x=11.25..84.75 and y=24.25..71.75 (>= 11px padding on all sides)
+    ctx.beginPath();
+    ctx.arc(35, 48, 20, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(61, 48, 20, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const dataUrl = canvas.toDataURL('image/png');
+    if (dataUrl && dataUrl.startsWith('data:image/png')) {
+      cachedBadgeDataUrl = dataUrl;
+      return cachedBadgeDataUrl;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface NotificationActionOption {
@@ -463,7 +525,8 @@ export async function showTimerNotification(
   const categoryLabel = record.category === 'pleasure' ? 'Pleasure' : 'Accomplishment';
   const shortTask = truncateTaskTitle(record.taskTitle);
   const startTimeStr = formatStartClockTime(record.startClockMs);
-  const iconUrl = getAppIconUrl();
+  const iconUrl = record.icon || getAppIconUrl();
+  const badgeUrl = record.badge || getNotificationBadgeDataUrl();
 
   let title: string;
   let body: string;
@@ -496,7 +559,7 @@ export async function showTimerNotification(
     renotify: false,
     requireInteraction: true,
     icon: iconUrl,
-    badge: iconUrl,
+    ...(badgeUrl ? { badge: badgeUrl } : {}),
     data: { url: new URL('./', document.baseURI).href },
     actions,
   };

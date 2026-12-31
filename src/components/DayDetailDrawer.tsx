@@ -27,6 +27,7 @@ interface DayDetailContentProps {
   onQuickLogForDate: (dateKey: string, defaultCategory?: Category) => void;
   onStepDay?: (delta: -1 | 1) => void;
   onClose?: () => void;
+  inModal?: boolean;
 }
 
 function shouldIgnoreSwipeTarget(target: EventTarget | null): boolean {
@@ -48,6 +49,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   onQuickLogForDate,
   onStepDay,
   onClose,
+  inModal = false,
 }) => {
   const accMins = summary?.accomplishmentMinutes ?? 0;
   const pleMins = summary?.pleasureMinutes ?? 0;
@@ -98,7 +100,11 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-full box-border overflow-hidden">
       {/* Compact Pinned Header with Day-to-Day Arrows */}
-      <div className="shrink-0 flex items-start justify-between gap-1.5 pb-3.5 border-b border-white/[0.08] w-full max-w-full min-w-0">
+      <div
+        className={`shrink-0 flex items-start justify-between gap-1.5 pb-2.5 border-b border-white/[0.08] w-full max-w-full min-w-0 ${
+          inModal ? 'pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-4' : ''
+        }`}
+      >
         <div className="flex items-start gap-1.5 min-w-0 flex-1">
           {onStepDay && (
             <button
@@ -148,11 +154,11 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
-        className="flex-1 min-h-0 w-full max-w-full box-border overflow-y-auto overflow-x-hidden overscroll-contain pt-4 pb-8 space-y-6"
+        className="flex-1 min-h-0 w-full max-w-full box-border overflow-y-auto overflow-x-hidden overscroll-contain pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4"
       >
         {/* 5-Minute Rule Status Summary */}
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-full">
-          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-3 sm:p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-2.5 sm:p-3">
             <div className="flex items-center justify-between gap-1.5 min-w-0">
               <span className="text-xs font-medium text-[#d68563] truncate">Accomplishment</span>
               <span
@@ -166,10 +172,10 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                 <Check className="w-3.5 h-3.5 stroke-[2.75]" />
               </span>
             </div>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
+            <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-[#f2f4f7] tabular-nums">
               {accMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
             </p>
-            <p className="mt-1 text-xs text-[#9aa6b5] break-words">
+            <p className="mt-0.5 text-xs text-[#9aa6b5] break-words">
               {accEarned
                 ? accMins >= FIVE_MINUTE_THRESHOLD
                   ? '5-min checkmark earned'
@@ -178,7 +184,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
             </p>
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-3 sm:p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-[#12161b] border border-white/[0.08] p-2.5 sm:p-3">
             <div className="flex items-center justify-between gap-1.5 min-w-0">
               <span className="text-xs font-medium text-[#85ab8e] truncate">Pleasure</span>
               <span
@@ -192,10 +198,10 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
                 <Check className="w-3.5 h-3.5 stroke-[2.75]" />
               </span>
             </div>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#f2f4f7] tabular-nums">
+            <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-[#f2f4f7] tabular-nums">
               {pleMins} <span className="text-xs font-sans font-normal text-[#9aa6b5]">min</span>
             </p>
-            <p className="mt-1 text-xs text-[#9aa6b5] break-words">
+            <p className="mt-0.5 text-xs text-[#9aa6b5] break-words">
               {pleEarned
                 ? '5-min checkmark earned'
                 : `${Math.max(1, FIVE_MINUTE_THRESHOLD - pleMins)} min to checkmark`}
@@ -207,6 +213,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
         <DailyCheckIn
           key={dateKey}
           dateKey={`detail-${dateKey}`}
+          compact
           mood={summary?.mood}
           energy={summary?.energy}
           sleepHours={summary?.sleepHours}
@@ -221,7 +228,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
 
         {/* Activity Log List */}
         <div className="w-full max-w-full min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
             <h3 className="text-sm font-bold text-[#f2f4f7] truncate">Logged Activities</h3>
             <span className="text-xs text-[#8492a3] tabular-nums shrink-0">{logs.length} total</span>
           </div>
@@ -430,7 +437,7 @@ export const DayDetailContent: React.FC<DayDetailContentProps> = ({
       </div>
 
       {/* Pinned action footer */}
-      <div className="shrink-0 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0 border-t border-white/[0.08] grid grid-cols-2 gap-2.5 w-full max-w-full">
+      <div className="shrink-0 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4 lg:pb-0 border-t border-white/[0.08] grid grid-cols-2 gap-2.5 w-full max-w-full">
         <button
           type="button"
           onClick={() => onQuickLogForDate(dateKey, 'accomplishment')}
@@ -501,7 +508,7 @@ export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose,
 
   return (
     <div
-      className="fixed inset-0 z-50 lg:hidden flex items-end bg-black/70 backdrop-blur-sm overscroll-contain overflow-x-hidden"
+      className="fixed inset-0 z-50 lg:hidden flex items-stretch sm:items-center justify-center bg-black/70 backdrop-blur-sm overscroll-contain overflow-x-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Day activity summary"
@@ -509,9 +516,8 @@ export const DayDetailDrawer: React.FC<DayDetailDrawerProps> = ({ open, onClose,
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-full box-border max-h-[90dvh] rounded-t-3xl bg-[#192028] border-t border-white/[0.1] px-4 sm:px-5 pt-2.5 flex flex-col overflow-hidden">
-        <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-2.5 shrink-0" aria-hidden="true" />
-        <DayDetailContent {...rest} onClose={onClose} />
+      <div className="w-full max-w-full h-[100dvh] max-h-[100dvh] rounded-none m-0 sm:max-w-lg sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:my-4 sm:border sm:border-white/[0.1] sm:shadow-2xl bg-[#192028] px-3.5 sm:px-5 flex flex-col overflow-hidden box-border">
+        <DayDetailContent {...rest} onClose={onClose} inModal />
       </div>
     </div>
   );
